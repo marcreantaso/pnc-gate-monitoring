@@ -2,80 +2,61 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\CredentialType;
+use App\Enums\GateDirection;
 use App\Http\Controllers\Controller;
-use App\Models\CampusUser;
+use App\Http\Requests\GateScanRequest;
+use App\Http\Requests\GateVerifyRequest;
+use App\Http\Resources\AccessLogResource;
+use App\Http\Resources\UserResource;
 use App\Models\Credential;
 use App\Models\Gate;
 use App\Services\AccessDecisionService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class GateTerminalController extends Controller
 {
-    public function scan(Request $request): JsonResponse
+    public function scan(GateScanRequest $request, AccessDecisionService $decisionService): JsonResponse
     {
-        $validated = $request->validate([
-            'gate_id' => ['required', 'integer', 'exists:gates,id'],
-            'direction' => ['required', 'in:IN,OUT'],
-            'credential_type' => ['required', 'in:BARCODE,RFID,QR'],
-            'credential_value' => ['required', 'string', 'max:120'],
-        ]);
+        $gate = Gate::findOrFail($request->integer('gate_id'));
+        $direction = GateDirection::from($request->string('direction')->toString());
+        $type = CredentialType::from($request->string('credential_type')->toString());
 
-        $credential = Credential::with('campusUser')
-            ->where('type', $validated['credential_type'])
-            ->where('value', $validated['credential_value'])
+        $credential = Credential::with(['user.credentials', 'user.faceProfile', 'user.presence'])
+            ->where('type', $type)
+            ->where('value', $request->string('credential_value'))
             ->where('active', true)
             ->first();
 
-        if (!$credential || !$credential->campusUser) {
-            return response()->json(['decision' => 'DENIED', 'reason' => 'CREDENTIAL_NOT_FOUND'], 404);
+        if (!$credential || !$credential->user) {
+            $decisionService->logDeniedScan($gate, $direction, $type, 'CREDENTIAL_NOT_FOUND');
+            return response()->json(['message' => 'CREDENTIAL_NOT_FOUND'], 404);
         }
 
         return response()->json([
-            'status' => 'CREDENTIAL_OK',
-            'user' => $credential->campusUser,
-            'attempt_token' => bin2hex(random_bytes(16)),
+            'attemptToken' => $decisionService->issueAttemptToken($gate, $credential, $direction),
+            'person' => new UserResource($credential->user),
+            'credentialType' => $type->value,
         ]);
     }
 
-    public function verify(Request $request, AccessDecisionService $decisionService): JsonResponse
+    public function verify(GateVerifyRequest $request, AccessDecisionService $decisionService): JsonResponse
     {
-        $validated = $request->validate([
-            'gate_id' => ['required', 'integer', 'exists:gates,id'],
-            'user_id' => ['required', 'integer', 'exists:campus_users,id'],
-            'direction' => ['required', 'in:IN,OUT'],
-            'credential_type' => ['required', 'in:BARCODE,RFID,QR'],
-            'distance' => ['required', 'numeric', 'min:0', 'max:2'],
-            'liveness_passed' => ['required', 'boolean'],
-        ]);
+        $gate = Gate::findOrFail($request->integer('gate_id'));
+        $direction = GateDirection::from($request->string('direction')->toString());
 
-        $gate = Gate::findOrFail($validated['gate_id']);
-        $user = CampusUser::findOrFail($validated['user_id']);
-
-        $result = $decisionService->evaluateFaceAttempt(
+        $result = $decisionService->verify(
+            $request->string('attempt_token')->toString(),
             $gate,
-            $user,
-            $validated['direction'],
-            $validated['credential_type'],
-            (float) $validated['distance'],
-            (bool) $validated['liveness_passed']
+            $direction,
+            (float) $request->input('distance')
         );
 
-        return response()->json($result);
-    }
-
-    public function override(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'gate_id' => ['required', 'integer', 'exists:gates,id'],
-            'user_id' => ['required', 'integer', 'exists:campus_users,id'],
-            'direction' => ['required', 'in:IN,OUT'],
-            'reason' => ['required', 'string', 'min:5', 'max:160'],
-        ]);
-
         return response()->json([
-            'decision' => 'OVERRIDE',
-            'reason' => $validated['reason'],
+            'decision' => $result['decision'],
+            'reason' => $result['reason'],
+            'faceScore' => $result['face_score'],
+            'log' => $result['log'] ? new AccessLogResource($result['log']) : null,
         ]);
     }
 }

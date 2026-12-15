@@ -1,40 +1,18 @@
 @import "tailwindcss";
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-:root,
-:root[data-theme="dark"] {
+:root {
   --bg: #1a1b1e;
   --surface: #212226;
   --surface-2: #26282c;
+  --surface-overlay: rgba(0, 0, 0, 0.72);
   --border: #34363b;
-  --sidebar: #052e1a;
   --brand-900: #04301f;
   --brand-600: #0b8a57;
   --brand-500: #1b8a55;
   --brand-300: #5fc796;
+  --wordmark-muted: #63686e;
   --text: #ffffff;
   --text-muted: #a9adb3;
-  --link: #4f8ff7;
-  --success: #22c55e;
-  --warning: #f5a524;
-  --danger: #e5484d;
-  --radius-card: 12px;
-  --radius-input: 8px;
-}
-
-:root[data-theme="light"] {
-  --bg: #f3f6f4;
-  --surface: #ffffff;
-  --surface-2: #eef2ef;
-  --border: #d9e0db;
-  --sidebar: #052e1a;
-  --brand-900: #04301f;
-  --brand-600: #0b8a57;
-  --brand-500: #1b8a55;
-  --brand-300: #5fc796;
-  --text: #14201a;
-  --text-muted: #5b6a62;
-  --link: #4f8ff7;
   --success: #22c55e;
   --warning: #f5a524;
   --danger: #e5484d;
@@ -57,8 +35,4 @@ body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
-}
-
-.bg-brand-gradient {
-  background: linear-gradient(135deg, var(--brand-600) 0%, var(--brand-900) 100%);
 }

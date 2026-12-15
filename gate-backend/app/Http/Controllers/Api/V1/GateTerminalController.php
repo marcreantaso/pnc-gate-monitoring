@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Enums\CredentialType;
+use App\Enums\GateDirection;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\GateScanRequest;
+use App\Http\Requests\GateVerifyRequest;
+use App\Http\Resources\AccessLogResource;
+use App\Http\Resources\UserResource;
+use App\Models\Credential;
+use App\Models\Gate;
+use App\Services\AccessDecisionService;
+use Illuminate\Http\JsonResponse;
+
+class GateTerminalController extends Controller
+{
+    public function scan(GateScanRequest $request, AccessDecisionService $decisionService): JsonResponse
+    {
+        $gate = Gate::findOrFail($request->integer('gate_id'));
+        $direction = GateDirection::from($request->string('direction')->toString());
+        $type = CredentialType::from($request->string('credential_type')->toString());
+
+        $credential = Credential::with(['user.credentials', 'user.faceProfile', 'user.presence'])
+            ->where('type', $type)
+            ->where('value', $request->string('credential_value'))
+            ->where('active', true)
+            ->first();
+
+        if (!$credential || !$credential->user) {
+            $decisionService->logDeniedScan($gate, $direction, $type, 'CREDENTIAL_NOT_FOUND');
+            return response()->json(['message' => 'CREDENTIAL_NOT_FOUND'], 404);
+        }
+
+        return response()->json([
+            'attemptToken' => $decisionService->issueAttemptToken($gate, $credential, $direction),
+            'person' => new UserResource($credential->user),
+            'credentialType' => $type->value,
+        ]);
+    }
+
+    public function verify(GateVerifyRequest $request, AccessDecisionService $decisionService): JsonResponse
+    {
+        $gate = Gate::findOrFail($request->integer('gate_id'));
+        $direction = GateDirection::from($request->string('direction')->toString());
+        $embedding = array_map('floatval', $request->input('embedding'));
+
+        $result = $decisionService->verify(
+            $request->string('attempt_token')->toString(),
+            $gate,
+            $direction,
+            $embedding
+        );
+
+        return response()->json([
+            'decision' => $result['decision'],
+            'reason' => $result['reason'],
+            'faceScore' => $result['face_score'],
+            'log' => $result['log'] ? new AccessLogResource($result['log']) : null,
+        ]);
+    }
+}

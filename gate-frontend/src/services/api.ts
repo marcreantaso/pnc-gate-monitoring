@@ -1,0 +1,147 @@
+import axios from 'axios';
+import type {
+  CredentialType,
+  Direction,
+  MonitoringSummary,
+  PersonRecord,
+  ScanResponse,
+  StaffRole,
+  UserStatus,
+  VerifyResponse,
+} from '../types';
+
+const http = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL,
+  withCredentials: true,
+  withXSRFToken: true,
+  headers: {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  },
+});
+
+export function extractApiError(err: unknown, fallback: string): string {
+  if (axios.isAxiosError(err)) {
+    const data = err.response?.data as { message?: string } | undefined;
+    if (data?.message) return data.message;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
+
+export const gateApi = {
+  async login(displayId: string, password: string): Promise<PersonRecord> {
+    await http.get('/sanctum/csrf-cookie');
+    const { data } = await http.post<{ user: PersonRecord }>('/api/login', {
+      display_id: displayId,
+      password,
+    });
+    return data.user;
+  },
+
+  async me(): Promise<PersonRecord> {
+    const { data } = await http.get<{ user: PersonRecord }>('/api/me');
+    return data.user;
+  },
+
+  async logout(): Promise<void> {
+    await http.post('/api/logout');
+  },
+
+  async getMonitoring(params?: {
+    gateId?: string;
+    direction?: string;
+    decision?: string;
+    search?: string;
+  }): Promise<MonitoringSummary> {
+    const { data } = await http.get<MonitoringSummary>('/api/monitoring', {
+      params: {
+        gate_id: params?.gateId || undefined,
+        direction: params?.direction || undefined,
+        decision: params?.decision || undefined,
+        search: params?.search || undefined,
+      },
+    });
+    return data;
+  },
+
+  async getUsers(): Promise<PersonRecord[]> {
+    const { data } = await http.get<{ data: PersonRecord[] }>('/api/users');
+    return data.data;
+  },
+
+  async createUser(payload: {
+    displayId: string;
+    fullName: string;
+    email: string;
+    department: string;
+    role: StaffRole | null;
+    status: UserStatus;
+  }): Promise<PersonRecord> {
+    const { data } = await http.post<{ data: PersonRecord }>('/api/users', {
+      display_id: payload.displayId,
+      full_name: payload.fullName,
+      email: payload.email,
+      department: payload.department,
+      role: payload.role,
+      status: payload.status,
+    });
+    return data.data;
+  },
+
+  async issueCredential(userId: number, type: CredentialType, value: string): Promise<PersonRecord> {
+    const { data } = await http.post<{ data: PersonRecord }>(`/api/users/${userId}/credentials`, {
+      type,
+      value,
+    });
+    return data.data;
+  },
+
+  async toggleCredential(userId: number, credentialId: number): Promise<PersonRecord> {
+    const { data } = await http.patch<{ data: PersonRecord }>(
+      `/api/users/${userId}/credentials/${credentialId}/toggle`
+    );
+    return data.data;
+  },
+
+  async enrollFace(
+    userId: number,
+    consented: boolean,
+    embedding: number[]
+  ): Promise<PersonRecord> {
+    const { data } = await http.post<{ data: PersonRecord }>(`/api/users/${userId}/face-profile`, {
+      consented,
+      embedding,
+    });
+    return data.data;
+  },
+
+  async scanGate(payload: {
+    gateId: number;
+    direction: Direction;
+    credentialType: CredentialType;
+    credentialValue: string;
+  }): Promise<ScanResponse> {
+    const { data } = await http.post<ScanResponse>('/api/gate/scan', {
+      gate_id: payload.gateId,
+      direction: payload.direction,
+      credential_type: payload.credentialType,
+      credential_value: payload.credentialValue,
+    });
+    return data;
+  },
+
+  async verifyGate(payload: {
+    attemptToken: string;
+    gateId: number;
+    direction: Direction;
+    embedding: number[];
+  }): Promise<VerifyResponse> {
+    const { data } = await http.post<VerifyResponse>('/api/gate/verify', {
+      attempt_token: payload.attemptToken,
+      gate_id: payload.gateId,
+      direction: payload.direction,
+      embedding: payload.embedding,
+    });
+    return data;
+  },
+};

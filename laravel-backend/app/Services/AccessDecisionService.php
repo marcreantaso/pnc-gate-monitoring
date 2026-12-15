@@ -2,97 +2,147 @@
 
 namespace App\Services;
 
-use App\Events\AccessLogged;
-use App\Events\AlertRaised;
+use App\Enums\AccessDecision;
+use App\Enums\CredentialType;
+use App\Enums\GateDirection;
+use App\Enums\UserStatus;
 use App\Models\AccessLog;
-use App\Models\AccessRule;
-use App\Models\Alert;
-use App\Models\CampusUser;
+use App\Models\Credential;
 use App\Models\Gate;
+use App\Models\Presence;
+use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class AccessDecisionService
 {
-    public function __construct(
-        private readonly float $strictThreshold = 0.45,
-        private readonly float $looseThreshold = 0.60,
-    ) {}
+    public function __construct(private readonly FaceMatchService $faceMatch) {}
 
-    public function evaluateFaceAttempt(
-        Gate $gate,
-        CampusUser $user,
-        string $direction,
-        string $credentialType,
-        float $distance,
-        bool $livenessPassed
-    ): array {
-        if ($user->status !== 'active') {
-            return $this->commitDecision($gate, $user, $direction, $credentialType, null, 'DENIED', 'USER_INACTIVE');
-        }
+    public function issueAttemptToken(Gate $gate, Credential $credential, GateDirection $direction): string
+    {
+        $token = Str::random(32);
 
-        $rule = AccessRule::where('user_type', $user->user_type)->where('active', true)->first();
-        if ($rule && !$rule->isWithinWindow(now())) {
-            return $this->commitDecision($gate, $user, $direction, $credentialType, null, 'DENIED', 'OUTSIDE_ACCESS_HOURS');
-        }
+        Cache::put($this->cacheKey($token), [
+            'gate_id' => $gate->id,
+            'credential_id' => $credential->id,
+            'user_id' => $credential->user_id,
+            'direction' => $direction->value,
+            'credential_type' => $credential->type->value,
+        ], now()->addSeconds((int) config('gate.attempt_token_ttl')));
 
-        $antiPassbackValid = ($direction === 'IN' && !$user->is_inside)
-            || ($direction === 'OUT' && $user->is_inside);
-
-        if (!$antiPassbackValid) {
-            return $this->commitDecision($gate, $user, $direction, $credentialType, null, 'DENIED', 'ANTI_PASSBACK_VIOLATION');
-        }
-
-        if (!$livenessPassed) {
-            return ['decision' => 'RETRY', 'reason' => 'LIVENESS_REQUIRED', 'score' => $distance];
-        }
-
-        if ($distance <= $this->strictThreshold) {
-            return $this->commitDecision($gate, $user, $direction, $credentialType, $distance, 'GRANTED', 'FACE_MATCHED');
-        }
-
-        if ($distance <= $this->looseThreshold) {
-            return ['decision' => 'RETRY', 'reason' => 'FACE_GREY_ZONE', 'score' => $distance];
-        }
-
-        return $this->commitDecision($gate, $user, $direction, $credentialType, $distance, 'DENIED', 'FACE_MISMATCH');
+        return $token;
     }
 
-    private function commitDecision(
+    public function verify(string $attemptToken, Gate $gate, GateDirection $direction, float $distance): array
+    {
+        // 1. Attempt token valid
+        $attempt = Cache::get($this->cacheKey($attemptToken));
+        if (!$attempt || (int) $attempt['gate_id'] !== $gate->id || $attempt['direction'] !== $direction->value) {
+            Cache::forget($this->cacheKey($attemptToken));
+            $log = $this->writeLog(null, $gate, $direction, CredentialType::Barcode, null, AccessDecision::Denied, 'ATTEMPT_TOKEN_INVALID');
+            return ['decision' => AccessDecision::Denied->value, 'reason' => 'ATTEMPT_TOKEN_INVALID', 'face_score' => null, 'log' => $log];
+        }
+
+        // 2. Credential valid
+        $credential = Credential::with(['user.faceProfile', 'user.presence'])
+            ->where('id', $attempt['credential_id'])
+            ->where('active', true)
+            ->first();
+
+        if (!$credential || !$credential->user) {
+            Cache::forget($this->cacheKey($attemptToken));
+            $type = CredentialType::from($attempt['credential_type']);
+            $log = $this->writeLog(null, $gate, $direction, $type, null, AccessDecision::Denied, 'CREDENTIAL_INVALID');
+            return ['decision' => AccessDecision::Denied->value, 'reason' => 'CREDENTIAL_INVALID', 'face_score' => null, 'log' => $log];
+        }
+
+        $user = $credential->user;
+
+        // 3. Person active
+        if ($user->status !== UserStatus::Active) {
+            Cache::forget($this->cacheKey($attemptToken));
+            $log = $this->writeLog($user, $gate, $direction, $credential->type, null, AccessDecision::Denied, 'USER_INACTIVE');
+            return ['decision' => AccessDecision::Denied->value, 'reason' => 'USER_INACTIVE', 'face_score' => null, 'log' => $log];
+        }
+
+        // 4. Direction matches presence
+        $isInside = (bool) ($user->presence?->is_inside ?? false);
+        $presenceValid = ($direction === GateDirection::In && !$isInside)
+            || ($direction === GateDirection::Out && $isInside);
+
+        if (!$presenceValid) {
+            Cache::forget($this->cacheKey($attemptToken));
+            $log = $this->writeLog($user, $gate, $direction, $credential->type, null, AccessDecision::Denied, 'PRESENCE_MISMATCH');
+            return ['decision' => AccessDecision::Denied->value, 'reason' => 'PRESENCE_MISMATCH', 'face_score' => null, 'log' => $log];
+        }
+
+        // 5. Face match
+        $profile = $user->faceProfile;
+        if (!$profile) {
+            Cache::forget($this->cacheKey($attemptToken));
+            $log = $this->writeLog($user, $gate, $direction, $credential->type, null, AccessDecision::Denied, 'FACE_NOT_ENROLLED');
+            return ['decision' => AccessDecision::Denied->value, 'reason' => 'FACE_NOT_ENROLLED', 'face_score' => null, 'log' => $log];
+        }
+
+        $outcome = $this->faceMatch->evaluate($profile, $distance);
+        if ($outcome === 'RETRY') {
+            return ['decision' => 'RETRY', 'reason' => 'FACE_RETRY', 'face_score' => $distance, 'log' => null];
+        }
+
+        Cache::forget($this->cacheKey($attemptToken));
+
+        if ($outcome === 'FACE_NOT_ENROLLED') {
+            $log = $this->writeLog($user, $gate, $direction, $credential->type, null, AccessDecision::Denied, 'FACE_NOT_ENROLLED');
+            return ['decision' => AccessDecision::Denied->value, 'reason' => 'FACE_NOT_ENROLLED', 'face_score' => null, 'log' => $log];
+        }
+
+        $decision = $outcome === 'GRANTED' ? AccessDecision::Granted : AccessDecision::Denied;
+        $reason = $decision === AccessDecision::Granted ? 'FACE_MATCHED' : 'FACE_MISMATCH';
+        $log = $this->writeLog($user, $gate, $direction, $credential->type, $distance, $decision, $reason);
+
+        return ['decision' => $decision->value, 'reason' => $reason, 'face_score' => $distance, 'log' => $log];
+    }
+
+    public function logDeniedScan(Gate $gate, GateDirection $direction, CredentialType $type, string $reason): AccessLog
+    {
+        return $this->writeLog(null, $gate, $direction, $type, null, AccessDecision::Denied, $reason);
+    }
+
+    private function writeLog(
+        ?User $user,
         Gate $gate,
-        CampusUser $user,
-        string $direction,
-        string $credentialType,
+        GateDirection $direction,
+        CredentialType $type,
         ?float $faceScore,
-        string $decision,
+        AccessDecision $decision,
         string $reason
-    ): array {
-        return DB::transaction(function () use ($gate, $user, $direction, $credentialType, $faceScore, $decision, $reason) {
+    ): AccessLog {
+        return DB::transaction(function () use ($user, $gate, $direction, $type, $faceScore, $decision, $reason) {
             $log = AccessLog::create([
-                'campus_user_id' => $user->id,
+                'user_id' => $user?->id,
                 'gate_id' => $gate->id,
                 'direction' => $direction,
-                'credential_type' => $credentialType,
+                'credential_type' => $type,
                 'face_score' => $faceScore,
                 'decision' => $decision,
                 'reason' => $reason,
                 'scanned_at' => now(),
             ]);
 
-            if ($decision === 'GRANTED' || $decision === 'OVERRIDE') {
-                $user->update(['is_inside' => $direction === 'IN']);
-            } else {
-                $alert = Alert::create([
-                    'access_log_id' => $log->id,
-                    'type' => $reason,
-                    'severity' => in_array($reason, ['FACE_MISMATCH', 'USER_INACTIVE'], true) ? 'high' : 'medium',
-                    'status' => 'open',
-                ]);
-                event(new AlertRaised($alert));
+            if ($user && $decision === AccessDecision::Granted) {
+                Presence::updateOrCreate(
+                    ['user_id' => $user->id],
+                    ['last_gate_id' => $gate->id, 'is_inside' => $direction === GateDirection::In]
+                );
             }
 
-            event(new AccessLogged($log));
-
-            return ['decision' => $decision, 'reason' => $reason, 'score' => $faceScore, 'log' => $log];
+            return $log->load(['user', 'gate']);
         });
+    }
+
+    private function cacheKey(string $token): string
+    {
+        return "gate_attempt:{$token}";
     }
 }

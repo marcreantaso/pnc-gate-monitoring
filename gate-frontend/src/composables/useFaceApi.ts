@@ -1,0 +1,79 @@
+import * as faceapi from '@vladmandic/face-api';
+import { onUnmounted, ref, type Ref } from 'vue';
+
+let modelsPromise: Promise<void> | null = null;
+
+async function ensureModelsLoaded(): Promise<void> {
+  if (!modelsPromise) {
+    modelsPromise = Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri('/models'),
+      faceapi.nets.faceLandmark68TinyNet.loadFromUri('/models'),
+      faceapi.nets.faceRecognitionNet.loadFromUri('/models'),
+    ]).then(() => undefined);
+  }
+  return modelsPromise;
+}
+
+export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
+  const ready = ref(false);
+  const cameraActive = ref(false);
+  const error = ref('');
+  let stream: MediaStream | null = null;
+
+  async function startCamera(): Promise<void> {
+    error.value = '';
+    try {
+      await ensureModelsLoaded();
+      ready.value = true;
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
+      });
+      if (videoRef.value) {
+        videoRef.value.srcObject = stream;
+        await videoRef.value.play();
+      }
+      cameraActive.value = true;
+    } catch (err) {
+      error.value = err instanceof Error ? err.message : 'Camera or model initialization failed.';
+      stopCamera();
+    }
+  }
+
+  function stopCamera(): void {
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+      stream = null;
+    }
+    if (videoRef.value) {
+      videoRef.value.srcObject = null;
+    }
+    cameraActive.value = false;
+  }
+
+  async function captureEmbedding(): Promise<number[] | null> {
+    error.value = '';
+    if (!videoRef.value || !cameraActive.value) {
+      error.value = 'Camera is not active.';
+      return null;
+    }
+    await ensureModelsLoaded();
+    const detection = await faceapi
+      .detectSingleFace(videoRef.value, new faceapi.TinyFaceDetectorOptions())
+      .withFaceLandmarks(true)
+      .withFaceDescriptor();
+
+    if (!detection) {
+      error.value = 'No face detected. Center face in frame.';
+      return null;
+    }
+
+    return Array.from(detection.descriptor);
+  }
+
+  onUnmounted(() => {
+    stopCamera();
+  });
+
+  return { ready, cameraActive, error, startCamera, stopCamera, captureEmbedding };
+}
