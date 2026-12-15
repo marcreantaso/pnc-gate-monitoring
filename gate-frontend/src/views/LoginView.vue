@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import PinnaCleWordmark from '../components/PinnaCleWordmark.vue';
+import PnCgaBrand from '../components/PnCgaBrand.vue';
 import { useAuthStore } from '../stores/auth';
 
 const auth = useAuthStore();
@@ -29,7 +29,7 @@ async function submit() {
             class="h-full w-full object-contain"
           />
         </div>
-        <PinnaCleWordmark size="lg" />
+        <PnCgaBrand size="lg" />
       </div>
 
       <form class="space-y-3" @submit.prevent="submit">

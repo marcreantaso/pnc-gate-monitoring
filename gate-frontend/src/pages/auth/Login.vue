@@ -40,8 +40,10 @@ async function submit() {
       </div>
 
       <div class="mb-[24px] text-center">
-        <p class="text-[24px] font-semibold leading-tight text-[var(--brand-300)]">
-          Campus Gate Access
+        <p class="text-[21px] font-extrabold leading-tight tracking-tight text-[var(--text)] whitespace-nowrap">
+          <span class="text-[var(--brand-300)]">PnCGA</span>
+          <span class="mx-1.5 font-normal text-[var(--text-muted)]">-</span>
+          <span>PnC Gate Access</span>
         </p>
         <p class="mt-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--brand-500)]">
           ENTRY AND EXIT MONITORING

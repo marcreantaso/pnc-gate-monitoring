@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
-import PinnaCleWordmark from './components/PinnaCleWordmark.vue';
+import PnCgaBrand from './components/PnCgaBrand.vue';
 import ThemeToggle from './components/ui/ThemeToggle.vue';
 import { useAuthStore } from './stores/auth';
 
@@ -25,9 +25,9 @@ async function handleLogout() {
       v-if="auth.user"
       class="h-[60px] border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6 flex items-center justify-between gap-4"
     >
-      <div class="flex items-center gap-6 min-w-0">
-        <PinnaCleWordmark size="md" />
-        <div class="hidden sm:flex items-center gap-2.5 text-sm min-w-0">
+      <div class="flex items-center gap-5 min-w-0">
+        <PnCgaBrand size="md" />
+        <div class="hidden lg:flex items-center gap-2.5 text-sm min-w-0">
           <span class="font-mono-tabular font-bold text-[var(--text)]">{{ auth.user.displayId }}</span>
           <span class="text-[var(--text-muted)]">|</span>
           <span class="font-bold uppercase text-[var(--brand-500)] truncate">{{ auth.user.fullName }}</span>
