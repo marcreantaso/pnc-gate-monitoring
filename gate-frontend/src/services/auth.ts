@@ -13,7 +13,7 @@ const http = axios.create({
 
 http.interceptors.response.use((response) => {
   const contentType = String(response.headers['content-type'] ?? '');
-  if (contentType.includes('text/html') || typeof response.data === 'string') {
+  if (contentType.includes('text/html')) {
     throw new axios.AxiosError('Cannot reach the server.', 'ERR_NETWORK');
   }
   return response;

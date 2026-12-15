@@ -22,7 +22,7 @@ const http = axios.create({
 
 http.interceptors.response.use((response) => {
   const contentType = String(response.headers['content-type'] ?? '');
-  if (contentType.includes('text/html') || typeof response.data === 'string') {
+  if (contentType.includes('text/html')) {
     throw new Error('Backend API unreachable. Start gate-backend and set VITE_API_BASE_URL.');
   }
   return response;
