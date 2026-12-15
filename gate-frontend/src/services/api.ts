@@ -11,7 +11,7 @@ import type {
 } from '../types';
 
 const http = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL,
+  baseURL: import.meta.env.VITE_API_BASE_URL || '',
   withCredentials: true,
   withXSRFToken: true,
   headers: {
@@ -20,9 +20,20 @@ const http = axios.create({
   },
 });
 
+http.interceptors.response.use((response) => {
+  const contentType = String(response.headers['content-type'] ?? '');
+  if (contentType.includes('text/html') || typeof response.data === 'string') {
+    throw new Error('Backend API unreachable. Start gate-backend and set VITE_API_BASE_URL.');
+  }
+  return response;
+});
+
 export function extractApiError(err: unknown, fallback: string): string {
   if (axios.isAxiosError(err)) {
-    const data = err.response?.data as { message?: string } | undefined;
+    if (!err.response) {
+      return 'Backend API unreachable. Start gate-backend and set VITE_API_BASE_URL.';
+    }
+    const data = err.response.data as { message?: string } | undefined;
     if (data?.message) return data.message;
   }
   return err instanceof Error ? err.message : fallback;
@@ -31,15 +42,21 @@ export function extractApiError(err: unknown, fallback: string): string {
 export const gateApi = {
   async login(displayId: string, password: string): Promise<PersonRecord> {
     await http.get('/sanctum/csrf-cookie');
-    const { data } = await http.post<{ user: PersonRecord }>('/api/login', {
+    const { data } = await http.post<{ user?: PersonRecord }>('/api/login', {
       display_id: displayId,
       password,
     });
+    if (!data?.user) {
+      throw new Error('Invalid login response from backend API.');
+    }
     return data.user;
   },
 
   async me(): Promise<PersonRecord> {
-    const { data } = await http.get<{ user: PersonRecord }>('/api/me');
+    const { data } = await http.get<{ user?: PersonRecord }>('/api/me');
+    if (!data?.user) {
+      throw new Error('Unauthenticated');
+    }
     return data.user;
   },
 

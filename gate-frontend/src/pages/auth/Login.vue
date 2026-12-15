@@ -1,0 +1,89 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import { useRouter } from 'vue-router';
+import HeroPanel from '../../components/auth/HeroPanel.vue';
+import BaseButton from '../../components/ui/BaseButton.vue';
+import BaseInput from '../../components/ui/BaseInput.vue';
+import ThemeToggle from '../../components/ui/ThemeToggle.vue';
+import { useTheme } from '../../composables/useTheme';
+import AuthLayout from '../../layouts/AuthLayout.vue';
+import { useAuthStore } from '../../stores/auth';
+
+const auth = useAuthStore();
+const router = useRouter();
+const { resolvedTheme } = useTheme();
+
+const idNumber = ref('');
+const password = ref('');
+
+async function submit() {
+  const ok = await auth.login(idNumber.value.trim(), password.value);
+  if (ok) {
+    await router.push('/monitoring');
+  }
+}
+</script>
+
+<template>
+  <AuthLayout>
+    <template #hero>
+      <HeroPanel />
+    </template>
+
+    <form class="flex flex-col" @submit.prevent="submit">
+      <div class="mb-[28px] rounded-lg bg-[var(--logo-surface)] px-2 py-1.5">
+        <img
+          :src="resolvedTheme === 'light' ? '/images/uc-logo-light.png' : '/images/uc-logo.png'"
+          alt="University of Cabuyao"
+          class="w-full h-auto object-contain"
+        />
+      </div>
+
+      <div class="mb-[24px] text-center">
+        <p class="text-[24px] font-semibold leading-tight text-[var(--brand-300)]">
+          Campus Gate Access
+        </p>
+        <p class="mt-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--brand-500)]">
+          ENTRY AND EXIT MONITORING
+        </p>
+      </div>
+
+      <div class="mb-[56px] flex h-[58px] w-full items-center justify-center rounded-full border border-[var(--pill-border)] bg-[var(--pill-bg)] text-[18px] font-semibold uppercase text-[var(--pill-text)]">
+        ADMIN LOGIN
+      </div>
+
+      <p class="mb-[20px] text-center text-[14px] text-[var(--text)]">
+        Sign in with your admin account.
+      </p>
+
+      <div class="mb-[14px] flex flex-col gap-[16px]">
+        <BaseInput
+          v-model="idNumber"
+          label="ID Number"
+          type="text"
+          autocomplete="username"
+        />
+        <BaseInput
+          v-model="password"
+          label="Password"
+          type="password"
+          autocomplete="current-password"
+          :error="auth.error"
+        />
+      </div>
+
+      <div class="mb-[28px] text-right">
+        <a href="mailto:mis@pnc.edu.ph" class="text-[13px] text-[var(--link)] hover:underline">
+          Having problem logging in?
+        </a>
+      </div>
+
+      <div class="flex items-center justify-between gap-3">
+        <BaseButton type="submit" :disabled="auth.loading">
+          {{ auth.loading ? 'SIGNING IN' : 'LOGIN' }}
+        </BaseButton>
+        <ThemeToggle />
+      </div>
+    </form>
+  </AuthLayout>
+</template>

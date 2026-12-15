@@ -1,29 +1,12 @@
 {
-  "name": "react-example",
+  "name": "campus-gate-workspace",
   "private": true,
-  "version": "0.0.0",
-  "type": "module",
+  "workspaces": [
+    "gate-frontend"
+  ],
   "scripts": {
-    "dev": "tsx server.ts",
-    "start": "node server.ts",
-    "build": "vite build",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-vue": "^6.1.1",
-    "express": "^4.21.2",
-    "lucide-vue-next": "^1.0.0",
-    "vite": "^8.3.0",
-    "vue": "^3.5.47"
-  },
-  "devDependencies": {
-    "@types/express": "^4.17.21",
-    "@types/node": "^22.14.0",
-    "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
+    "dev": "PORT=3000 npm --prefix gate-frontend run dev -- --host 0.0.0.0 --port 3000",
+    "build": "npm --prefix gate-frontend run build",
+    "lint": "npm --prefix gate-frontend run lint"
   }
 }

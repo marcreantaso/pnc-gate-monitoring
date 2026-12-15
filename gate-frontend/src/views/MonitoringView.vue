@@ -81,7 +81,7 @@ onUnmounted(() => {
       </div>
       <button
         type="button"
-        class="rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[var(--text)] cursor-pointer whitespace-nowrap"
+        class="rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[var(--on-brand)] cursor-pointer whitespace-nowrap"
         @click="monitoring.exportCsv(monitoring.logs)"
       >
         Export CSV

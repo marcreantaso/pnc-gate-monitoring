@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
 import PinnaCleWordmark from './components/PinnaCleWordmark.vue';
+import ThemeToggle from './components/ui/ThemeToggle.vue';
 import { useAuthStore } from './stores/auth';
 
 const auth = useAuthStore();
@@ -33,19 +34,20 @@ async function handleLogout() {
         </div>
       </div>
 
-      <nav class="flex items-center gap-1">
+      <nav class="flex items-center gap-1.5">
         <RouterLink
           v-for="item in navItems"
           :key="item.to"
           :to="item.to"
-          active-class="bg-[var(--brand-500)] text-[var(--text)]"
+          active-class="bg-[var(--brand-500)] text-[var(--on-brand)]"
           class="rounded-lg px-3 py-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] transition-colors whitespace-nowrap"
         >
           {{ item.label }}
         </RouterLink>
+        <ThemeToggle class="ml-1" />
         <button
           type="button"
-          class="ml-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] cursor-pointer whitespace-nowrap"
+          class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] cursor-pointer whitespace-nowrap"
           @click="handleLogout"
         >
           Sign Out

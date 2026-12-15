@@ -18,7 +18,13 @@ const credType = ref<CredentialType>('BARCODE');
 const credValue = ref('');
 const consentChecked = ref(false);
 const videoRef = ref<HTMLVideoElement | null>(null);
-const faceApi = useFaceApi(videoRef);
+const {
+  cameraActive,
+  error: faceError,
+  startCamera,
+  stopCamera,
+  captureEmbedding,
+} = useFaceApi(videoRef);
 
 onMounted(async () => {
   await enrollment.fetchUsers();
@@ -55,7 +61,7 @@ async function assignCredential() {
 
 async function captureFace() {
   if (!selected.value || !consentChecked.value) return;
-  const embedding = await faceApi.captureEmbedding();
+  const embedding = await captureEmbedding();
   if (embedding) {
     await enrollment.enrollFace(selected.value.id, true, embedding);
   }
@@ -73,7 +79,7 @@ async function captureFace() {
         </div>
         <input v-model="fullName" placeholder="Full Name" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" required />
         <input v-model="email" type="email" placeholder="Email" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" required />
-        <button type="submit" :disabled="enrollment.busy" class="w-full rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] py-2 text-xs font-bold uppercase text-[var(--text)] cursor-pointer disabled:opacity-50">
+        <button type="submit" :disabled="enrollment.busy" class="w-full rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50">
           Enroll Person
         </button>
       </form>
@@ -124,7 +130,7 @@ async function captureFace() {
             <option value="QR">QR</option>
           </select>
           <input v-model="credValue" placeholder="Credential code" class="flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-mono-tabular" required />
-          <button type="submit" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--text)] cursor-pointer">Assign</button>
+          <button type="submit" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer">Assign</button>
         </form>
       </div>
 
@@ -138,15 +144,15 @@ async function captureFace() {
               <span>Biometric consent</span>
             </label>
             <div class="flex flex-wrap gap-2">
-              <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold cursor-pointer" @click="faceApi.cameraActive ? faceApi.stopCamera() : faceApi.startCamera()">
-                {{ faceApi.cameraActive ? 'Stop Camera' : 'Start Camera' }}
+              <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold cursor-pointer" @click="cameraActive ? stopCamera() : startCamera()">
+                {{ cameraActive ? 'Stop Camera' : 'Start Camera' }}
               </button>
-              <button type="button" :disabled="!consentChecked || !faceApi.cameraActive || enrollment.busy" class="rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] px-4 py-2 text-xs font-bold uppercase text-[var(--text)] disabled:opacity-40 cursor-pointer" @click="captureFace">
+              <button type="button" :disabled="!consentChecked || !cameraActive || enrollment.busy" class="rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] disabled:opacity-40 cursor-pointer" @click="captureFace">
                 Capture Face
               </button>
             </div>
             <p class="font-mono-tabular text-xs text-[var(--text-muted)]">Samples: {{ selected.faceProfile.samplesCount }}</p>
-            <p v-if="faceApi.error" class="text-xs font-semibold text-[var(--danger)]">{{ faceApi.error }}</p>
+            <p v-if="faceError" class="text-xs font-semibold text-[var(--danger)]">{{ faceError }}</p>
           </div>
         </div>
       </div>

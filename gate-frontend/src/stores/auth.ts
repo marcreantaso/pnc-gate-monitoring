@@ -1,6 +1,7 @@
+import axios from 'axios';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { extractApiError, gateApi } from '../services/api';
+import { authService } from '../services/auth';
 import type { PersonRecord } from '../types';
 
 export const useAuthStore = defineStore('auth', () => {
@@ -12,7 +13,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function ensureSession(): Promise<PersonRecord | null> {
     if (initialized.value) return user.value;
     try {
-      user.value = await gateApi.me();
+      user.value = await authService.me();
     } catch {
       user.value = null;
     } finally {
@@ -21,15 +22,29 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value;
   }
 
-  async function login(displayId: string, password: string): Promise<boolean> {
+  async function login(idNumber: string, password: string): Promise<boolean> {
     error.value = '';
     loading.value = true;
     try {
-      user.value = await gateApi.login(displayId, password);
+      user.value = await authService.login(idNumber, password);
       initialized.value = true;
       return true;
     } catch (err) {
-      error.value = extractApiError(err, 'Login failed.');
+      if (axios.isAxiosError(err)) {
+        const status = err.response?.status;
+        if (status === 401 || status === 422) {
+          error.value = 'ID number or password is incorrect.';
+        } else if (status === 429) {
+          const retryHeader = err.response?.headers?.['retry-after'];
+          const retryData = (err.response?.data as { retry_after?: number } | undefined)?.retry_after;
+          const seconds = Number(retryHeader ?? retryData) || 60;
+          error.value = `Too many attempts. Try again in ${seconds} seconds.`;
+        } else {
+          error.value = 'Cannot reach the server.';
+        }
+      } else {
+        error.value = 'Cannot reach the server.';
+      }
       return false;
     } finally {
       loading.value = false;
@@ -38,7 +53,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logout(): Promise<void> {
     try {
-      await gateApi.logout();
+      await authService.logout();
     } finally {
       user.value = null;
       initialized.value = true;
