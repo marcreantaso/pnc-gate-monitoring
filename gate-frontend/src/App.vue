@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router';
+import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import PnCgaBrand from './components/PnCgaBrand.vue';
 import ThemeToggle from './components/ui/ThemeToggle.vue';
 import { useAuthStore } from './stores/auth';
 
 const auth = useAuthStore();
+const route = useRoute();
 const router = useRouter();
+
+const menuOpen = ref(false);
+const profileOpen = ref(false);
+const headerRef = ref<HTMLElement | null>(null);
 
 const navItems = [
   { to: '/monitoring', label: 'Monitoring' },
@@ -13,7 +19,26 @@ const navItems = [
   { to: '/terminal', label: 'Gate Terminal' },
 ];
 
+watch(
+  () => route.fullPath,
+  () => {
+    menuOpen.value = false;
+    profileOpen.value = false;
+  }
+);
+
+function handleOutsideClick(event: MouseEvent) {
+  if (headerRef.value && !headerRef.value.contains(event.target as Node)) {
+    menuOpen.value = false;
+    profileOpen.value = false;
+  }
+}
+
+onMounted(() => document.addEventListener('click', handleOutsideClick));
+onUnmounted(() => document.removeEventListener('click', handleOutsideClick));
+
 async function handleLogout() {
+  profileOpen.value = false;
   await auth.logout();
   await router.push('/login');
 }
@@ -23,35 +48,100 @@ async function handleLogout() {
   <div class="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
     <header
       v-if="auth.user"
-      class="h-[60px] border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6 flex items-center justify-between gap-4"
+      ref="headerRef"
+      class="sticky top-0 z-30 h-[60px] border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6"
     >
-      <div class="flex items-center gap-5 min-w-0">
-        <PnCgaBrand size="md" />
-        <div class="hidden lg:flex items-center gap-2.5 text-sm min-w-0">
-          <span class="font-mono-tabular font-bold text-[var(--text)]">{{ auth.user.displayId }}</span>
-          <span class="text-[var(--text-muted)]">|</span>
-          <span class="font-bold uppercase text-[var(--brand-500)] truncate">{{ auth.user.fullName }}</span>
+      <div class="mx-auto flex h-full max-w-7xl items-center justify-between gap-4">
+        <div class="flex items-center gap-6 min-w-0">
+          <RouterLink to="/monitoring" class="shrink-0 focus:outline-none">
+            <PnCgaBrand size="md" />
+          </RouterLink>
+
+          <div class="hidden sm:flex items-center gap-3 text-[13px] tracking-wide min-w-0">
+            <span class="font-mono-tabular font-semibold text-[var(--text)]">{{ auth.user.displayId }}</span>
+            <span class="text-[var(--border)]">|</span>
+            <span class="font-bold uppercase text-[var(--brand-300)] truncate">{{ auth.user.fullName }}</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <nav class="hidden md:flex items-center gap-1 mr-2">
+            <RouterLink
+              v-for="item in navItems"
+              :key="item.to"
+              :to="item.to"
+              active-class="bg-[var(--brand-900)] text-[var(--brand-300)]"
+              class="rounded-lg px-3 py-1.5 text-xs font-bold tracking-wide text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] transition-colors whitespace-nowrap"
+            >
+              {{ item.label }}
+            </RouterLink>
+          </nav>
+
+          <button
+            type="button"
+            aria-label="Toggle navigation menu"
+            class="md:hidden inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--brand-500)] hover:bg-[var(--surface-2)] hover:text-[var(--brand-300)] transition-colors cursor-pointer"
+            @click="menuOpen = !menuOpen; profileOpen = false"
+          >
+            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+
+          <ThemeToggle :show-label="false" />
+
+          <div class="relative">
+            <button
+              type="button"
+              aria-label="Account menu"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--brand-500)] hover:bg-[var(--surface-2)] hover:text-[var(--brand-300)] transition-colors cursor-pointer"
+              @click="profileOpen = !profileOpen; menuOpen = false"
+            >
+              <svg viewBox="0 0 24 24" class="h-5 w-5" fill="currentColor">
+                <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 4a3.2 3.2 0 1 1-3.2 3.2A3.2 3.2 0 0 1 12 6Zm0 14a7.6 7.6 0 0 1-5.6-2.45 4.85 4.85 0 0 1 11.2 0A7.6 7.6 0 0 1 12 20Z" />
+              </svg>
+            </button>
+
+            <div
+              v-if="profileOpen"
+              class="absolute right-0 mt-2 w-60 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-lg space-y-2.5"
+            >
+              <div>
+                <p class="text-sm font-bold text-[var(--text)] truncate">{{ auth.user.fullName }}</p>
+                <p class="text-xs font-mono-tabular text-[var(--text-muted)]">
+                  {{ auth.user.displayId }} · {{ auth.user.department }}
+                </p>
+                <p v-if="auth.user.role" class="mt-1 text-[11px] font-bold uppercase tracking-wider text-[var(--brand-300)]">
+                  {{ auth.user.role }}
+                </p>
+              </div>
+              <div class="border-t border-[var(--border)] pt-2">
+                <button
+                  type="button"
+                  class="w-full rounded-lg px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-[var(--danger)] hover:bg-[var(--surface-2)] transition-colors cursor-pointer"
+                  @click="handleLogout"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
-      <nav class="flex items-center gap-1.5">
+      <nav
+        v-if="menuOpen"
+        class="md:hidden absolute left-0 right-0 top-[60px] border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3 flex flex-col gap-1 shadow-lg"
+      >
         <RouterLink
           v-for="item in navItems"
           :key="item.to"
           :to="item.to"
-          active-class="bg-[var(--brand-500)] text-[var(--on-brand)]"
-          class="rounded-lg px-3 py-1.5 text-xs font-bold text-[var(--text-muted)] hover:text-[var(--text)] transition-colors whitespace-nowrap"
+          active-class="bg-[var(--brand-900)] text-[var(--brand-300)]"
+          class="rounded-lg px-3 py-2 text-xs font-bold tracking-wide text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
         >
           {{ item.label }}
         </RouterLink>
-        <ThemeToggle class="ml-1" />
-        <button
-          type="button"
-          class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] cursor-pointer whitespace-nowrap"
-          @click="handleLogout"
-        >
-          Sign Out
-        </button>
       </nav>
     </header>
 
