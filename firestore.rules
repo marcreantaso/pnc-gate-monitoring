@@ -1,0 +1,461 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        ('email' in request.auth.token && request.auth.token.email.lower() == 'reantasomarcgian@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasStaffRole(allowedRoles) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/staffRoles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staffRoles/$(request.auth.uid)).data.role in allowedRoles;
+    }
+
+    function isStaff() {
+      return isAdmin() || hasStaffRole(['admin', 'guard', 'registrar']);
+    }
+
+    function isGuard() {
+      return isAdmin() || hasStaffRole(['admin', 'guard']);
+    }
+
+    function isRegistrar() {
+      return isAdmin() || hasStaffRole(['admin', 'registrar']);
+    }
+
+    // Entity Validation Blueprints
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['email', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'createdAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidStaffRole(data) {
+      return data.keys().hasAll(['uid', 'role', 'displayId', 'fullName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'role', 'displayId', 'fullName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.role is string && data.role in ['admin', 'guard', 'registrar', 'student'] &&
+        data.displayId is string && data.displayId.size() >= 2 && data.displayId.size() <= 32 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCampusUser(data) {
+      return data.keys().hasAll([
+          'displayId', 'fullName', 'firstName', 'role', 'userType', 'department',
+          'status', 'isInside', 'consented', 'faceSamples', 'ownerUid',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'displayId', 'fullName', 'firstName', 'role', 'userType', 'department',
+          'status', 'isInside', 'consented', 'faceSamples', 'ownerUid',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.displayId) && data.displayId.size() >= 2 && data.displayId.size() <= 32 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 60 &&
+        data.role is string && data.role in ['admin', 'guard', 'registrar', 'student'] &&
+        data.userType is string && data.userType in ['admin', 'guard', 'staff', 'student', 'faculty'] &&
+        data.department is string && data.department.size() >= 2 && data.department.size() <= 80 &&
+        data.status is string && data.status in ['active', 'suspended'] &&
+        data.isInside is bool &&
+        data.consented is bool &&
+        data.faceSamples is int && data.faceSamples >= 0 && data.faceSamples <= 10 &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCampusUserContact(data) {
+      return data.keys().hasAll(['email', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'updatedAt']) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCampusCredential(data) {
+      return data.keys().hasAll(['type', 'value', 'active', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['type', 'value', 'active', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.type is string && data.type in ['BARCODE', 'RFID', 'QR'] &&
+        data.value is string && data.value.size() >= 3 && data.value.size() <= 120 &&
+        data.active is bool &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGate(data) {
+      return data.keys().hasAll([
+          'gateNumber', 'name', 'location', 'directionMode', 'online',
+          'lastSeen', 'tokenPreview', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'gateNumber', 'name', 'location', 'directionMode', 'online',
+          'lastSeen', 'tokenPreview', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.gateNumber is int && data.gateNumber >= 1 && data.gateNumber <= 999 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 120 &&
+        data.directionMode is string && data.directionMode in ['BOTH', 'IN', 'OUT'] &&
+        data.online is bool &&
+        data.lastSeen is string && data.lastSeen.size() >= 2 && data.lastSeen.size() <= 40 &&
+        data.tokenPreview is string && data.tokenPreview.size() >= 4 && data.tokenPreview.size() <= 80 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAccessLog(data) {
+      return data.keys().hasAll([
+          'logNumber', 'personName', 'displayId', 'department', 'gateId',
+          'gateName', 'direction', 'credentialType', 'faceScore', 'hasFaceScore',
+          'decision', 'reason', 'scannedAt', 'subjectUid', 'recordedByUid', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'logNumber', 'personName', 'displayId', 'department', 'gateId',
+          'gateName', 'direction', 'credentialType', 'faceScore', 'hasFaceScore',
+          'decision', 'reason', 'scannedAt', 'subjectUid', 'recordedByUid', 'createdAt'
+        ]) &&
+        data.logNumber is int && data.logNumber >= 1 &&
+        data.personName is string && data.personName.size() >= 2 && data.personName.size() <= 120 &&
+        data.displayId is string && data.displayId.size() >= 2 && data.displayId.size() <= 32 &&
+        data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+        data.gateId is int && data.gateId >= 1 &&
+        data.gateName is string && data.gateName.size() >= 2 && data.gateName.size() <= 80 &&
+        data.direction is string && data.direction in ['IN', 'OUT'] &&
+        data.credentialType is string && data.credentialType in ['BARCODE', 'RFID', 'QR'] &&
+        data.faceScore is number && data.faceScore >= 0 && data.faceScore <= 10 &&
+        data.hasFaceScore is bool &&
+        data.decision is string && data.decision in ['GRANTED', 'DENIED', 'OVERRIDE'] &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 160 &&
+        data.scannedAt is string && data.scannedAt.size() >= 4 && data.scannedAt.size() <= 40 &&
+        isValidId(data.subjectUid) &&
+        isValidId(data.recordedByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll([
+          'alertNumber', 'accessLogId', 'type', 'personName', 'gateName',
+          'severity', 'status', 'resolutionNote', 'createdAtLabel',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'alertNumber', 'accessLogId', 'type', 'personName', 'gateName',
+          'severity', 'status', 'resolutionNote', 'createdAtLabel',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.alertNumber is int && data.alertNumber >= 1 &&
+        data.accessLogId is int && data.accessLogId >= 1 &&
+        data.type is string && data.type.size() >= 2 && data.type.size() <= 64 &&
+        data.personName is string && data.personName.size() >= 2 && data.personName.size() <= 140 &&
+        data.gateName is string && data.gateName.size() >= 2 && data.gateName.size() <= 80 &&
+        data.severity is string && data.severity in ['high', 'medium', 'low'] &&
+        data.status is string && data.status in ['open', 'resolved'] &&
+        data.resolutionNote is string && data.resolutionNote.size() <= 240 &&
+        data.createdAtLabel is string && data.createdAtLabel.size() >= 4 && data.createdAtLabel.size() <= 40 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVisitor(data) {
+      return data.keys().hasAll([
+          'visitorNumber', 'fullName', 'purpose', 'qrToken',
+          'validFrom', 'validUntil', 'status', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'visitorNumber', 'fullName', 'purpose', 'qrToken',
+          'validFrom', 'validUntil', 'status', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.visitorNumber is int && data.visitorNumber >= 1 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.purpose is string && data.purpose.size() >= 2 && data.purpose.size() <= 180 &&
+        data.qrToken is string && data.qrToken.size() >= 8 && data.qrToken.size() <= 96 &&
+        data.validFrom is string && data.validFrom.size() >= 2 && data.validFrom.size() <= 40 &&
+        data.validUntil is string && data.validUntil.size() >= 2 && data.validUntil.size() <= 40 &&
+        data.status is string && data.status in ['pending', 'checked_in', 'completed', 'cancelled'] &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVisitorPrivateIdentity(data) {
+      return data.keys().hasAll(['contactNo', 'idPresented', 'createdByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['contactNo', 'idPresented', 'createdByUid', 'updatedAt']) &&
+        data.contactNo is string && data.contactNo.size() >= 4 && data.contactNo.size() <= 40 &&
+        data.idPresented is string && data.idPresented.size() >= 2 && data.idPresented.size() <= 80 &&
+        isValidId(data.createdByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAccessRule(data) {
+      return data.keys().hasAll([
+          'ruleNumber', 'userType', 'daysLabel', 'startTime', 'endTime',
+          'active', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ruleNumber', 'userType', 'daysLabel', 'startTime', 'endTime',
+          'active', 'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ruleNumber is int && data.ruleNumber >= 1 &&
+        data.userType is string && data.userType.size() >= 2 && data.userType.size() <= 32 &&
+        data.daysLabel is string && data.daysLabel.size() >= 2 && data.daysLabel.size() <= 40 &&
+        data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 16 &&
+        data.endTime is string && data.endTime.size() >= 4 && data.endTime.size() <= 16 &&
+        data.active is bool &&
+        isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll(['strictThreshold', 'looseThreshold', 'seeded', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['strictThreshold', 'looseThreshold', 'seeded', 'updatedByUid', 'updatedAt']) &&
+        data.strictThreshold is number && data.strictThreshold >= 0.1 && data.strictThreshold <= 1.0 &&
+        data.looseThreshold is number && data.looseThreshold >= 0.1 && data.looseThreshold <= 1.5 &&
+        data.seeded is bool &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Admins Registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && isVerifiedUser() && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(adminUid) && isAdmin() && isValidAdminMarker(incoming()) && incoming().createdAt == request.time;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    // 2. Staff RBAC Roles
+    match /staffRoles/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isVerifiedUser() && isValidStaffRole(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (request.auth.uid == uid && incoming().uid == request.auth.uid && incoming().role == 'student')
+        );
+      allow update: if isValidId(uid) && isAdmin() && isValidStaffRole(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // 3. Campus Users (Operational non-PII) + Isolated PII & Credentials
+    match /campusUsers/{campusUserId} {
+      allow get: if isValidId(campusUserId) && isVerifiedUser() && (isStaff() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerifiedUser() && (isStaff() || existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(campusUserId) && isRegistrar() && isValidCampusUser(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(campusUserId) && isVerifiedUser() && isValidCampusUser(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['isInside', 'updatedAt'])) ||
+          (isRegistrar() && incoming().diff(existing()).affectedKeys().hasOnly(['consented', 'faceSamples', 'status', 'department', 'updatedAt'])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['consented', 'updatedAt']))
+        );
+      allow delete: if isValidId(campusUserId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(campusUserId) && isValidId(docId) && isVerifiedUser() &&
+          exists(/databases/$(database)/documents/campusUsers/$(campusUserId)) &&
+          (
+            isRegistrar() ||
+            get(/databases/$(database)/documents/campusUsers/$(campusUserId)).data.ownerUid == request.auth.uid
+          );
+        allow list: if false;
+        allow create, update: if isValidId(campusUserId) && isValidId(docId) && isRegistrar() &&
+          exists(/databases/$(database)/documents/campusUsers/$(campusUserId)) &&
+          isValidCampusUserContact(incoming()) &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(campusUserId) && isValidId(docId) && isAdmin();
+      }
+
+      match /credentials/{credId} {
+        allow get: if isValidId(campusUserId) && isValidId(credId) && isVerifiedUser() &&
+          exists(/databases/$(database)/documents/campusUsers/$(campusUserId)) &&
+          (
+            isStaff() ||
+            get(/databases/$(database)/documents/campusUsers/$(campusUserId)).data.ownerUid == request.auth.uid
+          );
+        allow list: if isVerifiedUser() &&
+          exists(/databases/$(database)/documents/campusUsers/$(campusUserId)) &&
+          (
+            isStaff() ||
+            get(/databases/$(database)/documents/campusUsers/$(campusUserId)).data.ownerUid == request.auth.uid
+          );
+        allow create: if isValidId(campusUserId) && isValidId(credId) && isRegistrar() &&
+          exists(/databases/$(database)/documents/campusUsers/$(campusUserId)) &&
+          isValidCampusCredential(incoming()) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(campusUserId) && isValidId(credId) && isRegistrar() &&
+          exists(/databases/$(database)/documents/campusUsers/$(campusUserId)) &&
+          isValidCampusCredential(incoming()) &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']));
+        allow delete: if isValidId(campusUserId) && isValidId(credId) && isAdmin();
+      }
+    }
+
+    // 4. Gates
+    match /gates/{gateId} {
+      allow get: if isValidId(gateId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(gateId) && isAdmin() && isValidGate(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(gateId) && isAdmin() && isValidGate(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(gateId) && isAdmin();
+    }
+
+    // 5. Access Logs (Immutable audit log for non-admins)
+    match /accessLogs/{logId} {
+      allow get: if isValidId(logId) && isVerifiedUser() && (isStaff() || existing().subjectUid == request.auth.uid);
+      allow list: if isVerifiedUser() && (isStaff() || existing().subjectUid == request.auth.uid);
+      allow create: if isValidId(logId) && isStaff() && isValidAccessLog(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // 6. Security Alerts (Terminal State Locking on 'resolved')
+    match /alerts/{alertId} {
+      allow get: if isValidId(alertId) && isGuard();
+      allow list: if isGuard();
+      allow create: if isValidId(alertId) && isGuard() && isValidAlert(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().status == 'open';
+      allow update: if isValidId(alertId) && isGuard() && isValidAlert(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status == 'open' &&
+            incoming().status == 'resolved' &&
+            incoming().resolutionNote.size() >= 3 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionNote', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(alertId) && isAdmin();
+    }
+
+    // 7. Visitors & Isolated PII
+    match /visitors/{visitorId} {
+      allow get: if isValidId(visitorId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(visitorId) && isStaff() && isValidVisitor(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().status == 'pending');
+      allow update: if isValidId(visitorId) && isStaff() && isValidVisitor(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status in ['pending', 'checked_in'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(visitorId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(visitorId) && isValidId(docId) && isStaff() &&
+          exists(/databases/$(database)/documents/visitors/$(visitorId));
+        allow list: if false;
+        allow create: if isValidId(visitorId) && isValidId(docId) && isStaff() &&
+          exists(/databases/$(database)/documents/visitors/$(visitorId)) &&
+          isValidVisitorPrivateIdentity(incoming()) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(visitorId) && isValidId(docId) && isAdmin() &&
+          exists(/databases/$(database)/documents/visitors/$(visitorId)) &&
+          isValidVisitorPrivateIdentity(incoming()) &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(visitorId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    // 8. Access Rules
+    match /accessRules/{ruleId} {
+      allow get: if isValidId(ruleId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(ruleId) && isAdmin() && isValidAccessRule(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(ruleId) && isAdmin() && isValidAccessRule(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(ruleId) && isAdmin();
+    }
+
+    // 9. System Settings
+    match /systemSettings/{settingId} {
+      allow get: if isValidId(settingId) && isStaff();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSystemSettings(incoming()) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+  }
+}

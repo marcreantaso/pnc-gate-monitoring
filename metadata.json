@@ -1,0 +1,8 @@
+{
+  "name": "PinnaCle Gate — Campus Gate Access & Monitoring",
+  "description": "University of Cabuyao Campus Gate Access (Entry and Exit) and Monitoring System with multi-factor Barcode, QR, RFID, and 1:1 Facial Authentication.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
