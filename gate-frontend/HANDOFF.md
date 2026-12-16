@@ -1,27 +1,26 @@
 # Handoff
 - Date: 2026-12-16
-- Branch: `feat/access-control-audit`
-- Task: Phase 1 — admin-only access control, tamper-evident security_logs, rate limiting, settings page, retention/audit commands.
-- Root cause: n/a (feature phase). Roles were admin/guard with no endpoint policies; no security audit log existed.
+- Branch: `feat/people-credentials`
+- Task: Phase 2 — students (program/year/section, activate/deactivate, CSV import/export/template, access history), credential lifecycle with signed QR, face enrollment quality checks.
+- Root cause: n/a (feature phase). People had no student fields or CSV; QR values were static unsigned strings; no revoke/replace.
 ## Files changed
-- Backend: `security_logs`+`settings` migration (also demotes legacy `guard` users to role=null), `SecurityEventType`, `SecurityLog`/`Setting` models, `SecurityLogService` (SHA-256 chain, canonical JSON), `SettingsService`, 7 policies, `SettingsController`/`SecurityLogController`, `UpdateSettingsRequest`/`LogExportRequest`, `audit:verify` + `security:prune-retention` commands, rate limiters (api/login/gate), authorize+audit wiring in auth/enrollment/gate/monitoring controllers, thresholds/TTL now read settings, guard removed (enum, seeder, login).
-- Frontend: `SettingsView` + `/settings` route/nav, settings store/service/types, admin-only `StaffRole`, monitoring CSV export now logs `data.exported` first and aborts if logging fails.
-- Docs: README permission matrix, audit/retention and backup/restore commands; AGENTS rule already present.
+- Backend: migration `000003` (student fields; credentials `revoked_at`/`replaced_by_id`, value widened to 512), `database/templates/students-import.csv`, `StudentCsvService` (template/export/import with row-by-row report), `StudentsController` (template/export/import endpoints, exports audit-logged), `SignedQrService` (HMAC-signed `v1.` QR payloads, legacy plain QR still accepted), credential revoke/replace + user status toggle endpoints, scan-time signed-QR validation, face embedding quality rule (range + non-constant), new security event types.
+- Frontend: `StudentCsvTools` component (template/export/import + report), EnrollmentView student fields, activate/deactivate, credential status/revoke/replace, access-history list per person, browser face quality gate (score/box size), store/service/types wiring.
 ## Verification results
-- PHP syntax: all changed files `php -l` OK. Migration: `migrate --pretend` OK; additive `migrate` on dev MySQL OK; full `migrate:fresh --seed` unverified (local MySQL user cannot create a test database).
-- HTTP smoke (live serve, seeded admin): failed login 401, login 200, settings GET/PUT 200, export-log 201, gate scan 200, security-logs 200, users 200, monitoring 200.
-- `php artisan audit:verify`: chain OK (6 rows after smoke). `security:prune-retention`: OK, pruned 0.
-- Frontend: `npm run build` OK, `npm run lint` OK (pre-existing chunk-size warning only).
-- Bugs found+fixed during verification: missing `AuthorizesRequests` trait, enum-cast role comparisons in policies/requests, microsecond timestamps and MySQL JSON key order in hash canonicalization, legacy guard row breaking enum cast.
+- PHP syntax OK; migration applied on dev MySQL OK. Fresh-DB migrate still unverified (local MySQL user cannot create a test database).
+- HTTP smoke (seeded admin): template 200 with exact header; import 200 with imported=[student] and row errors for duplicate + bad email; export contains imported row; student fields BSCS/3/A persisted (fixed missing `$fillable` found by smoke).
+- Signed QR: issued `v1.` token scans 200; tampered token 404; replace revokes old (scan 404) and issues new signed (scan 200); revoke → scan 404.
+- Constant face embedding rejected 422. Deactivate → suspended. History filter by user_id 200.
+- `audit:verify` chain OK (32 rows). Frontend `npm run build` + `npm run lint` pass (pre-existing chunk warning only; fixed face-api nested detection typing).
 ## Open issues
-- Fresh-database migrate+seed not executed (no CREATE DATABASE privilege locally); run in CI/staging.
-- Dev DB security_logs contains smoke-test rows from verification.
-- `main` still lacks logo fix, ignore rules, and Phase 1 — merge `fix/logo-dark-mode` first, then this branch.
+- Legacy plain QR values remain accepted for backward compatibility; signed only for newly issued/replaced QR credentials.
+- Dev DB contains smoke-test students/security-log rows.
+- Prior branches (`fix/logo-dark-mode`, `feat/access-control-audit`) still unmerged into `main`.
 ## Next step
-Proceed with Phase 2 (people and credentials) on a new `feat/people-credentials` branch after merging prior branches.
+Proceed with Phase 3 (access pipeline and logs) on `feat/access-pipeline` after merging prior branches.
 ## Commands to run
 ```bash
-php artisan migrate --seed
+php artisan migrate
 php artisan audit:verify
 npm --prefix gate-frontend run build
 ```

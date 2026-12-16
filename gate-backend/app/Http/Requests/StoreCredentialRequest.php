@@ -18,7 +18,10 @@ class StoreCredentialRequest extends FormRequest
     {
         return [
             'type' => ['required', Rule::enum(CredentialType::class)],
-            'value' => ['required', 'string', 'max:120', 'unique:credentials,value'],
+            'value' => [
+                Rule::requiredIf(fn () => $this->input('type') !== CredentialType::Qr->value),
+                'nullable', 'string', 'max:512', 'unique:credentials,value',
+            ],
         ];
     }
 }

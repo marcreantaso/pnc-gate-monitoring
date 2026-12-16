@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { extractApiError, gateApi } from '../services/api';
-import type { CredentialType, PersonRecord, StaffRole, UserStatus } from '../types';
+import type { AccessLogRecord, CredentialType, PersonRecord, StaffRole, UserStatus } from '../types';
 
 export const useEnrollmentStore = defineStore('enrollment', () => {
   const users = ref<PersonRecord[]>([]);
+  const history = ref<AccessLogRecord[]>([]);
   const busy = ref(false);
   const error = ref('');
 
@@ -18,6 +19,9 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     fullName: string;
     email: string;
     department: string;
+    program?: string | null;
+    yearLevel?: string | null;
+    section?: string | null;
     role: StaffRole | null;
     status: UserStatus;
   }): Promise<PersonRecord | null> {
@@ -71,5 +75,44 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     }
   }
 
-  return { users, busy, error, fetchUsers, createUser, issueCredential, toggleCredential, enrollFace };
+  async function toggleStatus(userId: number) {
+    error.value = '';
+    try {
+      const updated = await gateApi.toggleUserStatus(userId);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to change account status.');
+    }
+  }
+
+  async function revokeCredential(userId: number, credentialId: number) {
+    error.value = '';
+    try {
+      const updated = await gateApi.revokeCredential(userId, credentialId);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to revoke credential.');
+    }
+  }
+
+  async function replaceCredential(userId: number, credentialId: number, value: string) {
+    error.value = '';
+    try {
+      const updated = await gateApi.replaceCredential(userId, credentialId, value);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to replace credential.');
+    }
+  }
+
+  async function loadHistory(userId: number) {
+    try {
+      const summary = await gateApi.getMonitoring({ userId });
+      history.value = summary.logs;
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to load access history.');
+    }
+  }
+
+  return { users, history, busy, error, fetchUsers, createUser, issueCredential, toggleCredential, enrollFace, toggleStatus, revokeCredential, replaceCredential, loadHistory };
 });

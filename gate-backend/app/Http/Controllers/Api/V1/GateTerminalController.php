@@ -14,11 +14,12 @@ use App\Enums\SecurityEventType;
 use App\Models\Gate;
 use App\Services\AccessDecisionService;
 use App\Services\SecurityLogService;
+use App\Services\SignedQrService;
 use Illuminate\Http\JsonResponse;
 
 class GateTerminalController extends Controller
 {
-    public function scan(GateScanRequest $request, AccessDecisionService $decisionService, SecurityLogService $audit): JsonResponse
+    public function scan(GateScanRequest $request, AccessDecisionService $decisionService, SecurityLogService $audit, SignedQrService $qr): JsonResponse
     {
         $this->authorize('operate', Gate::class);
         $gate = Gate::findOrFail($request->integer('gate_id'));
@@ -30,6 +31,11 @@ class GateTerminalController extends Controller
             ->where('value', $request->string('credential_value'))
             ->where('active', true)
             ->first();
+
+        if ($credential && $type === CredentialType::Qr && $qr->isSigned($credential->value)
+            && !$qr->validate($credential->value, $credential)) {
+            $credential = null;
+        }
 
         if (!$credential || !$credential->user) {
             $decisionService->logDeniedScan($gate, $direction, $type, 'CREDENTIAL_NOT_FOUND');

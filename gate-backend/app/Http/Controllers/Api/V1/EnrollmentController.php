@@ -12,8 +12,11 @@ use App\Http\Resources\UserResource;
 use App\Models\Credential;
 use App\Models\FaceProfile;
 use App\Models\Presence;
+use App\Enums\CredentialType;
+use App\Http\Requests\ReplaceCredentialRequest;
 use App\Models\User;
 use App\Services\SecurityLogService;
+use App\Services\SignedQrService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -37,6 +40,9 @@ class EnrollmentController extends Controller
             'password' => Hash::make(Str::random(24)),
             'role' => $request->input('role'),
             'department' => $request->string('department'),
+            'program' => $request->input('program'),
+            'year_level' => $request->input('year_level'),
+            'section' => $request->input('section'),
             'status' => $request->input('status', UserStatus::Active->value),
         ]);
 
@@ -46,14 +52,18 @@ class EnrollmentController extends Controller
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))], 201);
     }
 
-    public function storeCredential(StoreCredentialRequest $request, User $user, SecurityLogService $audit): JsonResponse
+    public function storeCredential(StoreCredentialRequest $request, User $user, SecurityLogService $audit, SignedQrService $qr): JsonResponse
     {
         $this->authorize('create', Credential::class);
+        $type = CredentialType::from($request->string('type')->toString());
         $credential = $user->credentials()->create([
-            'type' => $request->string('type'),
-            'value' => $request->string('value'),
+            'type' => $type,
+            'value' => $type === CredentialType::Qr ? Str::random(64) : $request->string('value')->toString(),
             'active' => true,
         ]);
+        if ($type === CredentialType::Qr) {
+            $credential->update(['value' => $qr->generate($credential)]);
+        }
         $audit->record(SecurityEventType::CredentialCreated, $request->user(), $credential, [
             'user_id' => $user->id,
             'type' => $credential->type->value,
@@ -71,6 +81,52 @@ class EnrollmentController extends Controller
             'user_id' => $user->id,
             'active' => $credential->active,
         ], request());
+
+        return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
+    }
+
+    public function toggleStatus(User $user, SecurityLogService $audit): JsonResponse
+    {
+        $this->authorize('update', $user);
+        $user->update(['status' => $user->status === UserStatus::Active ? UserStatus::Suspended : UserStatus::Active]);
+        $audit->record(SecurityEventType::UserStatusChanged, request()->user(), $user, [
+            'status' => $user->status->value,
+        ], request());
+
+        return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
+    }
+
+    public function revokeCredential(User $user, Credential $credential, SecurityLogService $audit): JsonResponse
+    {
+        $this->authorize('update', $credential);
+        abort_if($credential->user_id !== $user->id, 404);
+        $credential->update(['active' => false, 'revoked_at' => now()]);
+        $audit->record(SecurityEventType::CredentialRevoked, request()->user(), $credential, [
+            'user_id' => $user->id,
+            'type' => $credential->type->value,
+        ], request());
+
+        return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
+    }
+
+    public function replaceCredential(ReplaceCredentialRequest $request, User $user, Credential $credential, SecurityLogService $audit, SignedQrService $qr): JsonResponse
+    {
+        $this->authorize('update', $credential);
+        abort_if($credential->user_id !== $user->id, 404);
+
+        $replacement = $user->credentials()->create([
+            'type' => $credential->type,
+            'value' => $credential->type === CredentialType::Qr ? Str::random(64) : $request->string('value')->toString(),
+            'active' => true,
+        ]);
+        if ($credential->type === CredentialType::Qr) {
+            $replacement->update(['value' => $qr->generate($replacement)]);
+        }
+        $credential->update(['active' => false, 'revoked_at' => now(), 'replaced_by_id' => $replacement->id]);
+        $audit->record(SecurityEventType::CredentialReplaced, $request->user(), $credential, [
+            'user_id' => $user->id,
+            'replaced_by_id' => $replacement->id,
+        ], $request);
 
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
     }

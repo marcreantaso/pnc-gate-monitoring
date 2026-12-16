@@ -22,6 +22,7 @@ class MonitoringController extends Controller
 
         $logsQuery = AccessLog::with(['user', 'gate'])
             ->when($request->filled('gate_id'), fn ($q) => $q->where('gate_id', $request->integer('gate_id')))
+            ->when($request->filled('user_id'), fn ($q) => $q->where('user_id', $request->integer('user_id')))
             ->when($request->filled('direction'), fn ($q) => $q->where('direction', $request->string('direction')))
             ->when($request->filled('decision'), fn ($q) => $q->where('decision', $request->string('decision')))
             ->when($request->filled('search'), function ($q) use ($request) {

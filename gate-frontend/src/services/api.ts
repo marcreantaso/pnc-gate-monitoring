@@ -2,6 +2,7 @@ import axios from 'axios';
 import type {
   CredentialType,
   Direction,
+  StudentImportReport,
   MonitoringSummary,
   PersonRecord,
   ScanResponse,
@@ -70,9 +71,11 @@ export const gateApi = {
     direction?: string;
     decision?: string;
     search?: string;
+    userId?: number;
   }): Promise<MonitoringSummary> {
     const { data } = await http.get<MonitoringSummary>('/api/monitoring', {
       params: {
+        user_id: params?.userId || undefined,
         gate_id: params?.gateId || undefined,
         direction: params?.direction || undefined,
         decision: params?.decision || undefined,
@@ -92,6 +95,9 @@ export const gateApi = {
     fullName: string;
     email: string;
     department: string;
+    program?: string | null;
+    yearLevel?: string | null;
+    section?: string | null;
     role: StaffRole | null;
     status: UserStatus;
   }): Promise<PersonRecord> {
@@ -100,6 +106,9 @@ export const gateApi = {
       full_name: payload.fullName,
       email: payload.email,
       department: payload.department,
+      program: payload.program || undefined,
+      year_level: payload.yearLevel || undefined,
+      section: payload.section || undefined,
       role: payload.role,
       status: payload.status,
     });
@@ -146,6 +155,45 @@ export const gateApi = {
       credential_value: payload.credentialValue,
     });
     return data;
+  },
+
+  async toggleUserStatus(userId: number): Promise<PersonRecord> {
+    const { data } = await http.patch<{ data: PersonRecord }>(`/api/users/${userId}/status`);
+    return data.data;
+  },
+
+  async revokeCredential(userId: number, credentialId: number): Promise<PersonRecord> {
+    const { data } = await http.patch<{ data: PersonRecord }>(
+      `/api/users/${userId}/credentials/${credentialId}/revoke`
+    );
+    return data.data;
+  },
+
+  async replaceCredential(userId: number, credentialId: number, value: string): Promise<PersonRecord> {
+    const { data } = await http.post<{ data: PersonRecord }>(
+      `/api/users/${userId}/credentials/${credentialId}/replace`,
+      { value: value || undefined }
+    );
+    return data.data;
+  },
+
+  async downloadStudentTemplate(): Promise<Blob> {
+    const { data } = await http.get('/api/students/import-template', { responseType: 'blob' });
+    return data;
+  },
+
+  async exportStudents(): Promise<Blob> {
+    const { data } = await http.get('/api/students/export', { responseType: 'blob' });
+    return data;
+  },
+
+  async importStudents(file: File): Promise<StudentImportReport> {
+    const form = new FormData();
+    form.append('file', file);
+    const { data } = await http.post<{ data: StudentImportReport }>('/api/students/import', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data.data;
   },
 
   async getSettings(): Promise<SettingsRecord> {

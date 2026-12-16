@@ -9,6 +9,13 @@ export interface CredentialRecord {
   type: CredentialType;
   value: string;
   active: boolean;
+  revokedAt: string | null;
+  replacedById: number | null;
+}
+
+export interface StudentImportReport {
+  imported: string[];
+  errors: { row: number; message: string }[];
 }
 
 export interface FaceProfileRecord {
@@ -23,6 +30,9 @@ export interface PersonRecord {
   email: string;
   role: StaffRole | null;
   department: string;
+  program: string | null;
+  yearLevel: string | null;
+  section: string | null;
   status: UserStatus;
   isInside: boolean;
   credentials: CredentialRecord[];

@@ -14,6 +14,8 @@ class CredentialResource extends JsonResource
             'type' => $this->type->value,
             'value' => $this->value,
             'active' => $this->active,
+            'revokedAt' => $this->revoked_at?->toIso8601String(),
+            'replacedById' => $this->replaced_by_id,
         ];
     }
 }

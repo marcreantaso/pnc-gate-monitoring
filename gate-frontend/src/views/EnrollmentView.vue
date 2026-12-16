@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import StudentCsvTools from '../components/people/StudentCsvTools.vue';
 import { useFaceApi } from '../composables/useFaceApi';
 import { useEnrollmentStore } from '../stores/enrollment';
 import type { CredentialType } from '../types';
@@ -14,6 +15,9 @@ const displayId = ref('');
 const fullName = ref('');
 const email = ref('');
 const department = ref('');
+const program = ref('');
+const yearLevel = ref('');
+const section = ref('');
 const credType = ref<CredentialType>('BARCODE');
 const credValue = ref('');
 const consentChecked = ref(false);
@@ -40,6 +44,9 @@ async function addPerson() {
     fullName: fullName.value.trim(),
     email: email.value.trim(),
     department: department.value.trim(),
+    program: program.value.trim() || null,
+    yearLevel: yearLevel.value.trim() || null,
+    section: section.value.trim() || null,
     role: null,
     status: 'active',
   });
@@ -50,8 +57,15 @@ async function addPerson() {
     fullName.value = '';
     email.value = '';
     department.value = '';
+    program.value = '';
+    yearLevel.value = '';
+    section.value = '';
   }
 }
+
+watch(selectedId, (id) => {
+  if (id) void enrollment.loadHistory(id);
+});
 
 async function assignCredential() {
   if (!selected.value || !credValue.value.trim()) return;
@@ -79,10 +93,17 @@ async function captureFace() {
         </div>
         <input v-model="fullName" placeholder="Full Name" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" required />
         <input v-model="email" type="email" placeholder="Email" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" required />
+        <div class="grid grid-cols-3 gap-2">
+          <input v-model="program" placeholder="Program" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" />
+          <input v-model="yearLevel" placeholder="Year" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" />
+          <input v-model="section" placeholder="Section" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" />
+        </div>
         <button type="submit" :disabled="enrollment.busy" class="w-full rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50">
           Enroll Person
         </button>
       </form>
+
+      <StudentCsvTools @imported="enrollment.fetchUsers" />
 
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
         <button
@@ -106,8 +127,20 @@ async function captureFace() {
         <div>
           <h2 class="text-lg font-bold text-[var(--text)]">{{ selected.fullName }}</h2>
           <p class="text-xs font-mono-tabular text-[var(--text-muted)]">{{ selected.displayId }} · {{ selected.department }}</p>
+          <p v-if="selected.program || selected.yearLevel || selected.section" class="text-xs text-[var(--text-muted)]">
+            {{ [selected.program, selected.yearLevel, selected.section].filter(Boolean).join(' · ') }}
+          </p>
         </div>
-        <span class="text-xs font-bold uppercase text-[var(--brand-300)]">{{ selected.isInside ? 'Inside' : 'Outside' }}</span>
+        <div class="flex items-center gap-3">
+          <span class="text-xs font-bold uppercase text-[var(--brand-300)]">{{ selected.isInside ? 'Inside' : 'Outside' }}</span>
+          <button
+            type="button"
+            :class="['rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer', selected.status === 'active' ? 'text-[var(--danger)]' : 'text-[var(--success)]']"
+            @click="enrollment.toggleStatus(selected.id)"
+          >
+            {{ selected.status === 'active' ? 'Deactivate' : 'Activate' }}
+          </button>
+        </div>
       </div>
 
       <p v-if="enrollment.error" class="text-xs font-semibold text-[var(--danger)]">{{ enrollment.error }}</p>
@@ -118,10 +151,26 @@ async function captureFace() {
           <span>
             <strong class="text-[var(--brand-300)]">{{ c.type }}</strong>
             <span class="ml-2 font-mono-tabular">{{ c.value }}</span>
+            <span v-if="c.revokedAt" class="ml-2 font-bold text-[var(--danger)]">Revoked</span>
+            <span v-else-if="!c.active" class="ml-2 font-bold text-[var(--warning)]">Disabled</span>
+            <span v-if="c.replacedById" class="ml-2 text-[var(--text-muted)]">→ #{{ c.replacedById }}</span>
           </span>
-          <button type="button" :class="['font-bold cursor-pointer', c.active ? 'text-[var(--danger)]' : 'text-[var(--success)]']" @click="enrollment.toggleCredential(selected.id, c.id)">
-            {{ c.active ? 'Disable' : 'Enable' }}
-          </button>
+          <span class="flex gap-2">
+            <button v-if="!c.revokedAt" type="button" :class="['font-bold cursor-pointer', c.active ? 'text-[var(--warning)]' : 'text-[var(--success)]']" @click="enrollment.toggleCredential(selected.id, c.id)">
+              {{ c.active ? 'Disable' : 'Enable' }}
+            </button>
+            <button
+              v-if="!c.revokedAt"
+              type="button"
+              class="font-bold text-[var(--primary)] cursor-pointer text-[var(--brand-300)]"
+              @click="enrollment.replaceCredential(selected.id, c.id, c.type === 'QR' ? '' : credValue.trim())"
+            >
+              Replace
+            </button>
+            <button v-if="!c.revokedAt" type="button" class="font-bold cursor-pointer text-[var(--danger)]" @click="enrollment.revokeCredential(selected.id, c.id)">
+              Revoke
+            </button>
+          </span>
         </div>
         <form class="flex gap-2" @submit.prevent="assignCredential">
           <select v-model="credType" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">
@@ -129,7 +178,7 @@ async function captureFace() {
             <option value="RFID">RFID</option>
             <option value="QR">QR</option>
           </select>
-          <input v-model="credValue" placeholder="Credential code" class="flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-mono-tabular" required />
+          <input v-model="credValue" :placeholder="credType === 'QR' ? 'QR code (generated)' : 'Credential code'" :required="credType !== 'QR'" class="flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-mono-tabular" />
           <button type="submit" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer">Assign</button>
         </form>
       </div>
@@ -154,6 +203,17 @@ async function captureFace() {
             <p class="font-mono-tabular text-xs text-[var(--text-muted)]">Samples: {{ selected.faceProfile.samplesCount }}</p>
             <p v-if="faceError" class="text-xs font-semibold text-[var(--danger)]">{{ faceError }}</p>
           </div>
+        </div>
+      </div>
+
+      <div class="border-t border-[var(--border)] pt-4 space-y-2">
+        <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Access History</h3>
+        <p v-if="!enrollment.history.length" class="text-xs text-[var(--text-muted)]">No access logs for this person.</p>
+        <div v-for="log in enrollment.history" :key="log.id" class="flex items-center justify-between rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">
+          <span class="font-mono-tabular">{{ log.scannedAt }} · {{ log.gateName }} · {{ log.direction }} · {{ log.credentialType }}</span>
+          <span :class="['font-bold uppercase', log.decision === 'GRANTED' ? 'text-[var(--success)]' : 'text-[var(--danger)]']">
+            {{ log.decision }} · {{ log.reason }}
+          </span>
         </div>
       </div>
     </section>

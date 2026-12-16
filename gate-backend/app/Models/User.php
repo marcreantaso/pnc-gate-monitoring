@@ -20,6 +20,9 @@ class User extends Authenticatable
         'password',
         'role',
         'department',
+        'program',
+        'year_level',
+        'section',
         'status',
     ];
 

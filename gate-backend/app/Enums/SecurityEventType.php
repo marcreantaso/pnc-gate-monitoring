@@ -13,6 +13,10 @@ enum SecurityEventType: string
     case CredentialCreated = 'credential.created';
     case CredentialToggled = 'credential.toggled';
     case FaceEnrolled = 'face.enrolled';
+    case StudentsImported = 'students.imported';
+    case UserStatusChanged = 'user.status_changed';
+    case CredentialRevoked = 'credential.revoked';
+    case CredentialReplaced = 'credential.replaced';
     case SettingChanged = 'setting.changed';
     case DataExported = 'data.exported';
     case AccessOverride = 'access.override';

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\EnrollmentController;
 use App\Http\Controllers\Api\V1\GateTerminalController;
 use App\Http\Controllers\Api\V1\MonitoringController;
 use App\Http\Controllers\Api\V1\SecurityLogController;
+use App\Http\Controllers\Api\V1\StudentsController;
 use App\Http\Controllers\Api\V1\SettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +26,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/users/{user}/credentials', [EnrollmentController::class, 'storeCredential']);
     Route::patch('/users/{user}/credentials/{credential}/toggle', [EnrollmentController::class, 'toggleCredential']);
     Route::post('/users/{user}/face-profile', [EnrollmentController::class, 'enrollFace']);
+    Route::patch('/users/{user}/status', [EnrollmentController::class, 'toggleStatus']);
+    Route::patch('/users/{user}/credentials/{credential}/revoke', [EnrollmentController::class, 'revokeCredential']);
+    Route::post('/users/{user}/credentials/{credential}/replace', [EnrollmentController::class, 'replaceCredential']);
+
+    Route::get('/students/import-template', [StudentsController::class, 'template']);
+    Route::get('/students/export', [StudentsController::class, 'export']);
+    Route::post('/students/import', [StudentsController::class, 'import']);
 
     Route::post('/gate/scan', [GateTerminalController::class, 'scan'])->middleware('throttle:gate');
     Route::post('/gate/verify', [GateTerminalController::class, 'verify'])->middleware('throttle:gate');
