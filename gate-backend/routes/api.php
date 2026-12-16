@@ -36,6 +36,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/gates/{gate}/heartbeats', [GatesController::class, 'recordHeartbeat']);
     Route::post('/gates/{gate}/emergency-release', [GatesController::class, 'emergencyRelease'])->middleware('throttle:gate');
     Route::get('/alerts', [AlertsController::class, 'index']);
+    Route::post('/alerts/{alert}/acknowledge', [AlertsController::class, 'acknowledge']);
+    Route::post('/alerts/{alert}/resolve', [AlertsController::class, 'resolve']);
     Route::get('/gates/{gate}/factors', [GateConfigController::class, 'factors']);
     Route::put('/gates/{gate}/factors', [GateConfigController::class, 'upsertFactor']);
     Route::get('/gates/{gate}/schedules', [GateConfigController::class, 'schedules']);

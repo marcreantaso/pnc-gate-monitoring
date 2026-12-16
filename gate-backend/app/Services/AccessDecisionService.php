@@ -27,6 +27,7 @@ class AccessDecisionService
         private readonly FaceMatchService $faceMatch,
         private readonly SettingsService $settings,
         private readonly SecurityLogService $audit,
+        private readonly AlertService $alerts,
     ) {}
 
     public function issueAttemptToken(Gate $gate, Credential $credential, GateDirection $direction, ?int $operatorId = null): string
@@ -145,6 +146,8 @@ class AccessDecisionService
         $livenessRequired = $factor?->liveness_required ?? false;
         $factors['liveness'] = $livenessRequired ? ($livenessPassed ? 'pass' : 'fail') : 'skipped';
         if ($livenessRequired && !$livenessPassed) {
+            $this->alerts->livenessFailed($gate, $user);
+
             return ['decision' => 'RETRY', 'reason' => 'LIVENESS_FAILED', 'face_score' => null, 'log' => null];
         }
 
@@ -269,6 +272,8 @@ class AccessDecisionService
 
             return $log->load(['user', 'gate']);
         });
+
+        $this->alerts->fromAccessLog($log);
 
         DB::afterCommit(function () use ($log, $direction, $decision) {
             if ($decision === AccessDecision::Granted) {

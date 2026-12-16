@@ -11,6 +11,10 @@ const faceLooseThreshold = ref('');
 const attemptTokenTtl = ref('');
 const accessLogRetentionDays = ref('');
 const snapshotRetentionDays = ref('');
+const alertRepeatThreshold = ref('');
+const alertRepeatWindowMinutes = ref('');
+const alertOfflineMinutes = ref('');
+const alertEmailTo = ref('');
 
 onMounted(async () => {
   await settings.load();
@@ -21,6 +25,10 @@ onMounted(async () => {
     attemptTokenTtl.value = String(settings.values.attemptTokenTtl);
     accessLogRetentionDays.value = String(settings.values.accessLogRetentionDays);
     snapshotRetentionDays.value = String(settings.values.snapshotRetentionDays);
+    alertRepeatThreshold.value = String(settings.values.alertRepeatThreshold);
+    alertRepeatWindowMinutes.value = String(settings.values.alertRepeatWindowMinutes);
+    alertOfflineMinutes.value = String(settings.values.alertOfflineMinutes);
+    alertEmailTo.value = settings.values.alertEmailTo;
   }
 });
 
@@ -32,6 +40,10 @@ async function submit() {
     attemptTokenTtl: Number(attemptTokenTtl.value),
     accessLogRetentionDays: Number(accessLogRetentionDays.value),
     snapshotRetentionDays: Number(snapshotRetentionDays.value),
+    alertRepeatThreshold: Number(alertRepeatThreshold.value),
+    alertRepeatWindowMinutes: Number(alertRepeatWindowMinutes.value),
+    alertOfflineMinutes: Number(alertOfflineMinutes.value),
+    alertEmailTo: alertEmailTo.value.trim(),
   });
 }
 </script>
@@ -55,6 +67,10 @@ async function submit() {
       <BaseInput v-model="attemptTokenTtl" label="Attempt Token TTL (seconds)" type="number" />
       <BaseInput v-model="accessLogRetentionDays" label="Access Log Retention (days)" type="number" />
       <BaseInput v-model="snapshotRetentionDays" label="Snapshot Retention (days)" type="number" />
+      <BaseInput v-model="alertRepeatThreshold" label="Alert Repeat Threshold" type="number" />
+      <BaseInput v-model="alertRepeatWindowMinutes" label="Alert Repeat Window (minutes)" type="number" />
+      <BaseInput v-model="alertOfflineMinutes" label="Device Offline Alert (minutes)" type="number" />
+      <BaseInput v-model="alertEmailTo" label="Alert Email (critical only)" type="email" />
       <BaseButton type="submit" :disabled="settings.saving">
         {{ settings.saving ? 'Saving…' : 'Save' }}
       </BaseButton>

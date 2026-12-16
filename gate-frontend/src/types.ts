@@ -162,6 +162,22 @@ export interface SettingsRecord {
   attemptTokenTtl: number;
   accessLogRetentionDays: number;
   snapshotRetentionDays: number;
+  alertRepeatThreshold: number;
+  alertRepeatWindowMinutes: number;
+  alertOfflineMinutes: number;
+  alertEmailTo: string;
+}
+
+export interface AlertRecord {
+  id: number;
+  type: string;
+  severity: string;
+  gateId: number | null;
+  gateName: string | null;
+  message: string;
+  status: string;
+  resolutionNote: string | null;
+  createdAt: string | null;
 }
 
 export interface VerifyResponse {

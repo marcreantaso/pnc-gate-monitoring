@@ -6,6 +6,7 @@ import type {
   MonitoringSummary,
   PersonRecord,
   AccessReportBucket,
+  AlertRecord,
   AccessScheduleRecord,
   AuthRates,
   CameraUptime,
@@ -326,6 +327,10 @@ export const gateApi = {
       attemptTokenTtl: Number(s.attempt_token_ttl ?? 0),
       accessLogRetentionDays: Number(s.access_log_retention_days ?? 0),
       snapshotRetentionDays: Number(s.snapshot_retention_days ?? 0),
+      alertRepeatThreshold: Number(s.alert_repeat_threshold ?? 0),
+      alertRepeatWindowMinutes: Number(s.alert_repeat_window_minutes ?? 0),
+      alertOfflineMinutes: Number(s.alert_offline_minutes ?? 0),
+      alertEmailTo: String(s.alert_email_to ?? ''),
     };
   },
 
@@ -337,6 +342,10 @@ export const gateApi = {
       attempt_token_ttl: payload.attemptTokenTtl,
       access_log_retention_days: payload.accessLogRetentionDays,
       snapshot_retention_days: payload.snapshotRetentionDays,
+      alert_repeat_threshold: payload.alertRepeatThreshold,
+      alert_repeat_window_minutes: payload.alertRepeatWindowMinutes,
+      alert_offline_minutes: payload.alertOfflineMinutes,
+      alert_email_to: payload.alertEmailTo || null,
     });
     const s = data.data;
     return {
@@ -346,7 +355,28 @@ export const gateApi = {
       attemptTokenTtl: Number(s.attempt_token_ttl ?? 0),
       accessLogRetentionDays: Number(s.access_log_retention_days ?? 0),
       snapshotRetentionDays: Number(s.snapshot_retention_days ?? 0),
+      alertRepeatThreshold: Number(s.alert_repeat_threshold ?? 0),
+      alertRepeatWindowMinutes: Number(s.alert_repeat_window_minutes ?? 0),
+      alertOfflineMinutes: Number(s.alert_offline_minutes ?? 0),
+      alertEmailTo: String(s.alert_email_to ?? ''),
     };
+  },
+
+  async getAlerts(params?: { status?: string; severity?: string }): Promise<AlertRecord[]> {
+    const { data } = await http.get<{ data: AlertRecord[] }>('/api/alerts', {
+      params: { status: params?.status || undefined, severity: params?.severity || undefined },
+    });
+    return data.data;
+  },
+
+  async acknowledgeAlert(id: number): Promise<AlertRecord> {
+    const { data } = await http.post<{ data: AlertRecord }>(`/api/alerts/${id}/acknowledge`);
+    return data.data;
+  },
+
+  async resolveAlert(id: number, note: string): Promise<AlertRecord> {
+    const { data } = await http.post<{ data: AlertRecord }>(`/api/alerts/${id}/resolve`, { note });
+    return data.data;
   },
 
   async logExport(dataset: string, rowCount: number): Promise<void> {

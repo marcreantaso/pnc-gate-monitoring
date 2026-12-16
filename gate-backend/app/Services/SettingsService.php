@@ -14,6 +14,10 @@ class SettingsService
         'attempt_token_ttl',
         'access_log_retention_days',
         'snapshot_retention_days',
+        'alert_repeat_threshold',
+        'alert_repeat_window_minutes',
+        'alert_offline_minutes',
+        'alert_email_to',
     ];
 
     public function defaults(): array
@@ -25,6 +29,10 @@ class SettingsService
             'attempt_token_ttl' => (int) config('gate.attempt_token_ttl'),
             'access_log_retention_days' => 365,
             'snapshot_retention_days' => 90,
+            'alert_repeat_threshold' => 5,
+            'alert_repeat_window_minutes' => 10,
+            'alert_offline_minutes' => 5,
+            'alert_email_to' => '',
         ];
     }
 

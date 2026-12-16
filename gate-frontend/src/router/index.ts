@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/auth';
 import EnrollmentView from '../views/EnrollmentView.vue';
 import GateTerminalView from '../views/GateTerminalView.vue';
 import MonitoringView from '../views/MonitoringView.vue';
+import AlertsView from '../views/AlertsView.vue';
 import DashboardView from '../views/DashboardView.vue';
 import GatesView from '../views/GatesView.vue';
 import ReportsView from '../views/ReportsView.vue';
@@ -20,6 +21,7 @@ const router = createRouter({
     { path: '/terminal', name: 'terminal', component: GateTerminalView, meta: { requiresAuth: true } },
     { path: '/settings', name: 'settings', component: SettingsView, meta: { requiresAuth: true } },
     { path: '/gates', name: 'gates', component: GatesView, meta: { requiresAuth: true } },
+    { path: '/alerts', name: 'alerts', component: AlertsView, meta: { requiresAuth: true } },
     { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
   ],
 });

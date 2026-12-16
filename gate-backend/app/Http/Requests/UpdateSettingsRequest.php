@@ -21,6 +21,10 @@ class UpdateSettingsRequest extends FormRequest
             'attempt_token_ttl' => ['sometimes', 'integer', 'min:10', 'max:600'],
             'access_log_retention_days' => ['sometimes', 'integer', 'min:1', 'max:3650'],
             'snapshot_retention_days' => ['sometimes', 'integer', 'min:1', 'max:3650'],
+            'alert_repeat_threshold' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'alert_repeat_window_minutes' => ['sometimes', 'integer', 'min:1', 'max:1440'],
+            'alert_offline_minutes' => ['sometimes', 'integer', 'min:1', 'max:1440'],
+            'alert_email_to' => ['sometimes', 'nullable', 'email', 'max:160'],
         ];
     }
 }

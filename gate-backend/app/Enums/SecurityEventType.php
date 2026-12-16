@@ -24,4 +24,6 @@ enum SecurityEventType: string
     case AccessOverride = 'access.override';
     case FootageViewed = 'footage.viewed';
     case GateEmergencyRelease = 'gate.emergency_release';
+    case AlertAcknowledged = 'alert.acknowledged';
+    case AlertResolved = 'alert.resolved';
 }

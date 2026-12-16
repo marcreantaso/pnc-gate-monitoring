@@ -3,9 +3,11 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PnCgaBrand from './components/PnCgaBrand.vue';
 import ThemeToggle from './components/ui/ThemeToggle.vue';
+import { useAlertsStore } from './stores/alerts';
 import { useAuthStore } from './stores/auth';
 
 const auth = useAuthStore();
+const alerts = useAlertsStore();
 const route = useRoute();
 const router = useRouter();
 
@@ -38,7 +40,13 @@ function handleOutsideClick(event: MouseEvent) {
   }
 }
 
-onMounted(() => document.addEventListener('click', handleOutsideClick));
+onMounted(() => {
+  document.addEventListener('click', handleOutsideClick);
+  if (auth.user) {
+    void alerts.refreshOpenCount();
+    alerts.startLiveUpdates();
+  }
+});
 onUnmounted(() => document.removeEventListener('click', handleOutsideClick));
 
 async function handleLogout() {
@@ -90,6 +98,23 @@ async function handleLogout() {
             <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
+          </button>
+
+          <button
+            type="button"
+            aria-label="Alerts"
+            class="relative inline-flex h-9 w-9 items-center justify-center rounded-full text-[var(--brand-500)] hover:bg-[var(--surface-2)] hover:text-[var(--brand-300)] transition-colors cursor-pointer"
+            @click="router.push('/alerts')"
+          >
+            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="currentColor">
+              <path d="M12 2a7 7 0 0 0-7 7v4l-2 3h18l-2-3V9a7 7 0 0 0-7-7Zm0 17a2.5 2.5 0 0 0 2.4-1.7H9.6A2.5 2.5 0 0 0 12 19Z" />
+            </svg>
+            <span
+              v-if="alerts.openCount > 0"
+              class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-0.5 rounded-full bg-[var(--danger)] text-[var(--on-brand)] text-[10px] font-bold inline-flex items-center justify-center"
+            >
+              {{ alerts.openCount > 9 ? '9+' : alerts.openCount }}
+            </span>
           </button>
 
           <ThemeToggle :show-label="false" />
