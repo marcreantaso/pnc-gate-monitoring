@@ -117,6 +117,44 @@ export interface ScanResponse {
   livenessRequired: boolean;
 }
 
+export interface DashboardSummary {
+  insideCount: number;
+  entriesToday: number;
+  exitsToday: number;
+  failedToday: number;
+  activeGates: number;
+  totalGates: number;
+  cameraAvailability: { online: number; total: number; percent: number };
+  openAlerts: number;
+  entriesPerHour: { hour: string; entries: number; exits: number }[];
+  recentTransactions: {
+    id: number; personName: string; displayId: string; gateName: string;
+    direction: string; decision: string; reason: string; scannedAt: string | null;
+  }[];
+}
+
+export interface AccessReportBucket {
+  label: string; entries: number; exits: number; granted: number; denied: number;
+}
+
+export interface PopulationBucket {
+  label: string; inside: number; entries: number; exits: number;
+}
+
+export interface GateUtilization {
+  gateId: number; gateName: string; total: number; granted: number; denied: number; successRate: number;
+}
+
+export interface AuthRates {
+  total: number; granted: number; denied: number; successRate: number;
+  byCredential: { credentialType: string; granted: number; denied: number; successRate: number }[];
+  topFailureReasons: { reason: string; count: number }[];
+}
+
+export interface CameraUptime {
+  deviceKey: string; samples: number; uptimePercent: number; currentStatus: string;
+}
+
 export interface SettingsRecord {
   campusName: string;
   faceStrictThreshold: number;

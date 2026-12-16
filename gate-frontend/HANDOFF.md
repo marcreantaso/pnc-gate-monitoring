@@ -1,23 +1,22 @@
 # Handoff
 - Date: 2026-12-16
-- Branch: `feat/gates`
-- Task: Phase 4 — gate controller settings, device heartbeats, maintenance mode, emergency release; fail-secure default.
-- Root cause: n/a (feature phase). Gates had only name/location/static online flag.
+- Branch: `feat/dashboard-reports`
+- Task: Phase 5 — dashboard aggregates (cached), daily/weekly/monthly + population/gate/auth/camera reports, CSV/PDF exports (audit-logged).
+- Root cause: n/a (feature phase). Only the raw monitoring summary existed; no chart library was installed.
 ## Files changed
-- Backend: migration `000006` (gate driver/host/port/relay + maintenance fields; `gate_heartbeats`, `alerts`, `gate_emergency_releases`); `Gate` fields/relations, `GateResource` extended; `GatesController` (list, controller settings, maintenance, heartbeat record/list, emergency release with separate `emergencyRelease` policy ability + password re-entry); `AlertsController` index; `HeartbeatService` (90s stale → offline), `AlertService` (15m dedupe), `gates:simulate-heartbeats` command; pipeline denies `MAINTENANCE_MODE` before liveness/face; emergency release writes critical security log + raises alert, opens via configured driver (503 if unacknowledged).
-- Frontend: Gates page (`/gates`) with `GateCard` (controller settings, maintenance, emergency release), `GateHeartbeats` (record simulated heartbeats, effective status), `GateAccessConfig` (factors + schedules UI), gates store; terminal shows maintenance banner/message from gate data; README matrix rows added.
+- Backend: `camera_status_history` migration + model; heartbeat recording now also appends camera history; `ReportService` (dashboard summary, access buckets daily/weekly/monthly, population flow estimate, gate utilization, auth rates, camera uptime); `DashboardController`, `ReportsController` (incl. CSV/PDF export endpoints, both audit-logged as data.exported); aggregates cached 60–120s.
+- Frontend: Chart.js + vue-chartjs added (package.json/lock); `DashboardView` at `/dashboard` (new landing route) with stat cards, hourly bar chart, recent transactions; `ReportsView` at `/reports` (range/date, access + population charts, utilization/auth/camera tables, CSV/PDF export controls); dashboard/reports stores; nav items added using existing styles/tokens.
 ## Verification results
-- PHP lint OK; migration applied on dev MySQL OK; fresh-DB migrate still unverified (local privileges). `gates:simulate-heartbeats` recorded 16 (2 gates × 4 devices, dev DB has duplicate seeded gates).
-- HTTP smoke: gates list fields OK; controller PUT 200; 4 device heartbeats online; maintenance on → verify DENIED/MAINTENANCE_MODE; emergency wrong password 422; correct password 200 acknowledged+simulated with critical alert raised; alerts list shows it; maintenance restored off.
-- Stale heartbeat effective status = offline (unit check via bootstrap). `audit:verify` chain OK (60 rows).
-- Frontend build+lint pass (pre-existing chunk warning only).
+- PHP lint OK; migration applied on dev MySQL OK; fresh-DB migrate still unverified (local privileges).
+- HTTP smoke: dashboard 200 (inside/entries/failed/cameras/alerts/hourly/recent all present); access daily/weekly/monthly, population, gates, auth, cameras endpoints 200; CSV export header OK; PDF export starts `%PDF`; camera uptime populated after `gates:simulate-heartbeats` (100%, online).
+- `audit:verify` chain OK (68+ rows). Frontend build+lint pass (pre-existing chunk warning).
+- Bug found+fixed: missing CameraStatusHistory import broke simulate command/camera history.
 ## Open issues
-- Heartbeat ingestion requires admin session (no device-token auth yet — Phase 6/7 device events); simulated command/UI button labelled Simulated.
-- Real controller driver remains stub (fails loudly); emergency release on real driver would 503+alert, gate stays closed (fail-secure). No real hardware tested.
-- Alerts workflow (ack/resolve/notify) is Phase 6; only raise+list implemented here.
-- Prior branches unmerged into `main`; dev DB has duplicate seeded gates and smoke data.
+- Population history is estimated backward from current presence using granted gate flow (no presence snapshots table).
+- Camera uptime groups by device_key; dev DB duplicate seeded gates collapse to one camera-1 series.
+- Prior branches unmerged into `main`.
 ## Next step
-Proceed with Phase 5 (dashboard and reports) on `feat/dashboard-reports` after merging prior branches.
+Proceed with Phase 6 (alerts) on `feat/alerts` after merging prior branches.
 ## Commands to run
 ```bash
 php artisan migrate

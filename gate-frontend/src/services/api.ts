@@ -5,8 +5,14 @@ import type {
   StudentImportReport,
   MonitoringSummary,
   PersonRecord,
+  AccessReportBucket,
   AccessScheduleRecord,
+  AuthRates,
+  CameraUptime,
+  DashboardSummary,
   GateFactorRecord,
+  GateUtilization,
+  PopulationBucket,
   GateRecord,
   HeartbeatRecord,
   ScanResponse,
@@ -270,6 +276,44 @@ export const gateApi = {
 
   async deleteGateSchedule(gateId: number, scheduleId: number): Promise<void> {
     await http.delete(`/api/gates/${gateId}/schedules/${scheduleId}`);
+  },
+
+  async getDashboardSummary(): Promise<DashboardSummary> {
+    const { data } = await http.get<{ data: DashboardSummary }>('/api/dashboard/summary');
+    return data.data;
+  },
+
+  async getAccessReport(range: string, date: string): Promise<{ range: string; buckets: AccessReportBucket[] }> {
+    const { data } = await http.get<{ data: { range: string; buckets: AccessReportBucket[] } }>('/api/reports/access', { params: { range, date: date || undefined } });
+    return data.data;
+  },
+
+  async getPopulationReport(range: string, date: string): Promise<{ currentInside: number; buckets: PopulationBucket[] }> {
+    const { data } = await http.get<{ data: { currentInside: number; buckets: PopulationBucket[] } }>('/api/reports/population', { params: { range, date: date || undefined } });
+    return data.data;
+  },
+
+  async getGateReport(): Promise<GateUtilization[]> {
+    const { data } = await http.get<{ data: GateUtilization[] }>('/api/reports/gates');
+    return data.data;
+  },
+
+  async getAuthReport(): Promise<AuthRates> {
+    const { data } = await http.get<{ data: AuthRates }>('/api/reports/auth');
+    return data.data;
+  },
+
+  async getCameraReport(): Promise<CameraUptime[]> {
+    const { data } = await http.get<{ data: CameraUptime[] }>('/api/reports/cameras');
+    return data.data;
+  },
+
+  async exportReport(report: string, format: 'csv' | 'pdf', range: string, date: string): Promise<Blob> {
+    const { data } = await http.get(`/api/reports/export.${format}`, {
+      responseType: 'blob',
+      params: { report, range, date: date || undefined },
+    });
+    return data;
   },
 
   async getSettings(): Promise<SettingsRecord> {

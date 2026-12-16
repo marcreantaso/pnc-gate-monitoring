@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CameraStatusHistory;
 use App\Models\Gate;
 use App\Models\GateHeartbeat;
 
@@ -13,10 +14,21 @@ class HeartbeatService
 
     public function record(Gate $gate, string $deviceType, string $deviceKey, string $status, array $details = []): GateHeartbeat
     {
-        return GateHeartbeat::updateOrCreate(
+        $heartbeat = GateHeartbeat::updateOrCreate(
             ['gate_id' => $gate->id, 'device_type' => $deviceType, 'device_key' => $deviceKey],
             ['status' => $status, 'last_seen_at' => now(), 'details' => $details !== [] ? $details : null],
         );
+
+        if ($deviceType === 'camera') {
+            CameraStatusHistory::create([
+                'gate_id' => $gate->id,
+                'device_key' => $deviceKey,
+                'status' => $status,
+                'recorded_at' => now(),
+            ]);
+        }
+
+        return $heartbeat;
     }
 
     public function effectiveStatus(GateHeartbeat $heartbeat): string

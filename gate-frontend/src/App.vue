@@ -14,7 +14,9 @@ const profileOpen = ref(false);
 const headerRef = ref<HTMLElement | null>(null);
 
 const navItems = [
+  { to: '/dashboard', label: 'Dashboard' },
   { to: '/monitoring', label: 'Monitoring' },
+  { to: '/reports', label: 'Reports' },
   { to: '/enrollment', label: 'Enrollment' },
   { to: '/terminal', label: 'Gate Terminal' },
   { to: '/gates', label: 'Gates' },

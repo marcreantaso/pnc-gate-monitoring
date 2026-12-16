@@ -19,7 +19,7 @@ const password = ref('');
 async function submit() {
   const ok = await auth.login(idNumber.value.trim(), password.value);
   if (ok) {
-    await router.push('/monitoring');
+    await router.push('/dashboard');
   }
 }
 </script>
