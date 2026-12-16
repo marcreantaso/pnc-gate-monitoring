@@ -2,6 +2,10 @@
 
 return [
     'attempt_token_ttl' => (int) env('GATE_ATTEMPT_TTL', 60),
+    'vision' => [
+        'gateway_url' => env('CAMERA_GATEWAY_URL'),
+        'internal_secret' => env('VISION_INTERNAL_SECRET'),
+    ],
     'hardware' => [
         'simulate' => filter_var(env('SIMULATE_HARDWARE', true), FILTER_VALIDATE_BOOLEAN),
     ],

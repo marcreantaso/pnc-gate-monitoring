@@ -9,6 +9,8 @@ import type {
   AlertRecord,
   AccessScheduleRecord,
   AuthRates,
+  CameraEventRecord,
+  CameraRecord,
   CameraUptime,
   DashboardSummary,
   GateFactorRecord,
@@ -314,6 +316,54 @@ export const gateApi = {
       responseType: 'blob',
       params: { report, range, date: date || undefined },
     });
+    return data;
+  },
+
+  async getCameras(): Promise<CameraRecord[]> {
+    const { data } = await http.get<{ data: CameraRecord[] }>('/api/cameras');
+    return data.data;
+  },
+
+  async createCamera(payload: { name: string; gateId: number | null; rtspUrl: string; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
+    const { data } = await http.post<{ data: CameraRecord }>('/api/cameras', {
+      name: payload.name,
+      gate_id: payload.gateId,
+      rtsp_url: payload.rtspUrl,
+      gateway_stream_key: payload.gatewayStreamKey,
+      enabled: payload.enabled,
+      line_config: payload.lineConfig,
+    });
+    return data.data;
+  },
+
+  async updateCamera(id: number, payload: { name: string; gateId: number | null; rtspUrl: string; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
+    const { data } = await http.put<{ data: CameraRecord }>(`/api/cameras/${id}`, {
+      name: payload.name,
+      gate_id: payload.gateId,
+      rtsp_url: payload.rtspUrl || undefined,
+      gateway_stream_key: payload.gatewayStreamKey,
+      enabled: payload.enabled,
+      line_config: payload.lineConfig,
+    });
+    return data.data;
+  },
+
+  async deleteCamera(id: number): Promise<void> {
+    await http.delete(`/api/cameras/${id}`);
+  },
+
+  async getCameraViewToken(id: number): Promise<{ streamUrl: string | null; simulated: boolean }> {
+    const { data } = await http.post<{ data: { streamUrl: string | null; simulated: boolean } }>(`/api/cameras/${id}/view-token`);
+    return data.data;
+  },
+
+  async getCameraEvents(): Promise<CameraEventRecord[]> {
+    const { data } = await http.get<{ data: CameraEventRecord[] }>('/api/cameras/events');
+    return data.data;
+  },
+
+  async getCameraSnapshot(eventId: number): Promise<Blob> {
+    const { data } = await http.get(`/api/camera-events/${eventId}/snapshot`, { responseType: 'blob' });
     return data;
   },
 

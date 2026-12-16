@@ -4,6 +4,8 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\EnrollmentController;
 use App\Http\Controllers\Api\V1\GateConfigController;
 use App\Http\Controllers\Api\V1\AlertsController;
+use App\Http\Controllers\Api\V1\CamerasController;
+use App\Http\Controllers\Api\V1\VisionIngestController;
 use App\Http\Controllers\Api\V1\GateTerminalController;
 use App\Http\Controllers\Api\V1\GatesController;
 use App\Http\Controllers\Api\V1\DashboardController;
@@ -15,6 +17,8 @@ use App\Http\Controllers\Api\V1\SettingsController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+
+Route::post('/internal/camera-events', [VisionIngestController::class, 'store'])->middleware('throttle:300,1');
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -35,6 +39,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/gates/{gate}/heartbeats', [GatesController::class, 'heartbeats']);
     Route::post('/gates/{gate}/heartbeats', [GatesController::class, 'recordHeartbeat']);
     Route::post('/gates/{gate}/emergency-release', [GatesController::class, 'emergencyRelease'])->middleware('throttle:gate');
+    Route::get('/cameras', [CamerasController::class, 'index']);
+    Route::post('/cameras', [CamerasController::class, 'store']);
+    Route::put('/cameras/{camera}', [CamerasController::class, 'update']);
+    Route::delete('/cameras/{camera}', [CamerasController::class, 'destroy']);
+    Route::post('/cameras/{camera}/view-token', [CamerasController::class, 'viewToken']);
+    Route::get('/cameras/events', [CamerasController::class, 'events']);
+    Route::get('/camera-events/{event}/snapshot', [CamerasController::class, 'snapshot']);
     Route::get('/alerts', [AlertsController::class, 'index']);
     Route::post('/alerts/{alert}/acknowledge', [AlertsController::class, 'acknowledge']);
     Route::post('/alerts/{alert}/resolve', [AlertsController::class, 'resolve']);

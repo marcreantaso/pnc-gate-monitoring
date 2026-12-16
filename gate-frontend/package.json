@@ -17,6 +17,7 @@
     "@zxing/browser": "^0.1.5",
     "axios": "^1.8.4",
     "chart.js": "^4.6.3",
+    "hls.js": "^1.7.5",
     "laravel-echo": "^2.6.3",
     "pinia": "^3.0.1",
     "pusher-js": "^8.6.0",

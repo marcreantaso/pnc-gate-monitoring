@@ -13,3 +13,7 @@ Broadcast::channel('gates', function ($user) {
 Broadcast::channel('alerts', function ($user) {
     return $user->role === \App\Enums\UserRole::Admin;
 });
+
+Broadcast::channel('cameras', function ($user) {
+    return $user->role === \App\Enums\UserRole::Admin;
+});

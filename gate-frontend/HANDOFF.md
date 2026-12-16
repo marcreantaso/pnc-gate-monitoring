@@ -1,28 +1,26 @@
 # Handoff
 - Date: 2026-12-16
-- Branch: `feat/alerts`
-- Task: Phase 6 — alert rules (invalid credential, face, liveness, repeated failures N-in-M, camera offline, missed heartbeats), incident workflow, dedupe, WebSocket + bell + optional email.
-- Root cause: n/a (feature phase). Only emergency-release alerts existed; no rules, workflow UI, or notifications.
+- Branch: `feat/cctv-monitoring`
+- Task: Phase 7 — cameras CRUD/status, 1/4/9 grid (mobile single-stream), event timeline, vision worker (YOLO+ByteTrack+line crossing), informational-only counts, snapshot retention, footage-view logging.
+- Root cause: n/a (feature phase). No camera models, gateway tokens, or vision worker existed.
 ## Files changed
-- Backend: alert settings keys (repeat threshold/window, offline minutes, alert email); `AlertService` classification from access logs + dedupe (15m) + broadcast/mail notify (critical only, failures logged not thrown); `AlertRaised` event on private `alerts` channel; `alerts:check-heartbeats` command scheduled every minute (`routes/console.php` now wired in bootstrap); ack/resolve endpoints with state validation + audit events; liveness/face/invalid/repeated triggers wired into decision pipeline; Laravel Reverb installed (config/reverb.php, channels for gates/alerts admin-only, broadcasting auth via bootstrap).
-- Frontend: alerts store (poll 30s + Echo/Pusher subscription when VITE_REVERB_APP_KEY set), bell icon with open-count badge in header, Alerts page (filters, acknowledge, resolve with note), alert settings fields on Settings page.
-- Env: REVERB_APP_* / BROADCAST_CONNECTION (backend), VITE_REVERB_* (frontend) added to .env.example files.
+- Backend: migration `000008` (cameras with encrypted RTSP, camera_events); `Camera`/`CameraEvent` models; `CamerasController` (CRUD, status from camera heartbeats, view-token issuing 5-min HMAC tokens against CAMERA_GATEWAY_URL, events timeline, snapshot streaming); `VisionIngestController` (shared-secret internal API, snapshot storage, broadcast `CameraEventOccurred` on private cameras channel); prune-retention now also deletes expired camera events/snapshots; every view-token/snapshot view writes footage.viewed security log. No access-decision/population code touched.
+- `gate-vision/`: Python worker (OpenCV RTSP capture, Ultralytics YOLO person detection + ByteTrack persist tracking with centroid fallback, per-camera line crossing → signed POST with JPEG snapshot, in-memory retry queue), requirements, .env.example, README (run + licenses: YOLO AGPL-3.0, no InsightFace).
+- Frontend: Cameras page (CRUD form incl. line config, 1/4/9 grid with lazy HLS tiles via hls.js, mobile single-live-stream, event timeline with snapshot viewing), Cameras nav; README Licenses section.
 ## Verification results
-- PHP lint OK. Schedule list shows alerts:check-heartbeats every minute.
-- HTTP smoke: 3 bad scans → invalid_credential + repeated_failures (critical); liveness fail → liveness_failure; face mismatch → face_failure; aged camera heartbeats + check command → camera_offline/heartbeat_missed; ack 200, resolve 200, re-resolve 422.
-- Mail: direct send via AlertNotification appears in laravel.log (subject + recipient); failures during pipeline are caught/logged (fixed wrong Envelope class found by smoke).
-- Audit chain OK (94 rows). Frontend build+lint pass.
-- Migration: none needed this phase (alerts/settings existed); fresh-DB migrate still unverified (local privileges).
+- PHP lint + `python3 -m py_compile gate-vision/main.py` OK; migration applied on dev MySQL OK; fresh-DB migrate still unverified (local privileges).
+- HTTP smoke: camera create 201 (RTSP stored encrypted, never returned), heartbeat → status online, view-token simulated (no gateway configured) + footage.viewed logged; ingest without secret 401, with secret 201; timeline shows event; snapshot serves JPEG and logs footage.viewed (2 rows); retention prune OK (0 expired).
+- `audit:verify` chain OK (98 rows). Frontend build+lint pass.
 ## Open issues
-- Reverb server not run/verified live (needs REVERB_APP_* keys + `php artisan reverb:start`); bell falls back to 30s polling when VITE_REVERB_APP_KEY unset.
-- Dedupe window is fixed 15 minutes in code (repeat threshold/window themselves are settings).
-- Dev DB contains many smoke-generated alerts; prior branches unmerged into `main`.
+- No real camera/gateway/vision run tested: YOLO/ByteTrack runtime, MediaMTX/go2rtc token validation at the gateway, and Reverb live delivery are unverified (worker compiles; ingest/broadcast paths verified via API smoke with log-driver broadcast).
+- Vision worker itself has no DB access (by design); if VISION_INTERNAL_SECRET is unset the ingest endpoint returns 503.
+- Prior branches unmerged into `main`; dev DB contains smoke camera/event.
 ## Next step
-Proceed with Phase 7 (CCTV and live monitoring) on `feat/cctv-monitoring` after merging prior branches.
+Proceed with Phase 8 (hardening) on `feat/hardening` after merging prior branches.
 ## Commands to run
 ```bash
 php artisan migrate
-php artisan reverb:start
-php artisan audit:verify
+php artisan security:prune-retention
+cd gate-vision && pip install -r requirements.txt && python3 main.py
 npm --prefix gate-frontend run build
 ```

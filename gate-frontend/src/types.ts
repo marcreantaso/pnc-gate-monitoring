@@ -155,6 +155,28 @@ export interface CameraUptime {
   deviceKey: string; samples: number; uptimePercent: number; currentStatus: string;
 }
 
+export interface CameraRecord {
+  id: number;
+  name: string;
+  gateId: number | null;
+  gateName: string | null;
+  gatewayStreamKey: string;
+  enabled: boolean;
+  status: string;
+  lineConfig: { x1: number; y1: number; x2: number; y2: number } | null;
+  hasRtspUrl: boolean;
+}
+
+export interface CameraEventRecord {
+  id: number;
+  cameraId: number;
+  cameraName: string | null;
+  trackId: string;
+  direction: string;
+  eventAt: string | null;
+  hasSnapshot: boolean;
+}
+
 export interface SettingsRecord {
   campusName: string;
   faceStrictThreshold: number;

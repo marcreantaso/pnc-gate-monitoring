@@ -47,6 +47,11 @@ php artisan audit:verify            # recomputes the SHA-256 hash chain; non-zer
 php artisan security:prune-retention # deletes access_logs older than the retention setting; security_logs are never pruned
 ```
 
+## Licenses
+
+- YOLO models (Ultralytics) are licensed under **AGPL-3.0** and are used only by the optional `gate-vision/` Python worker — confirm compliance or obtain a commercial license before closed-source/commercial deployment.
+- No InsightFace models are used anywhere in this project; face verification uses the bundled in-browser face-api models.
+
 ## Backup and restore
 
 Using the MySQL settings from `gate-backend/.env` (never commit `.env`):
