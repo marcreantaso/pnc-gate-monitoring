@@ -1,4 +1,4 @@
-export type StaffRole = 'admin' | 'guard';
+export type StaffRole = 'admin';
 export type UserStatus = 'active' | 'suspended';
 export type CredentialType = 'BARCODE' | 'RFID' | 'QR';
 export type Direction = 'IN' | 'OUT';
@@ -64,6 +64,15 @@ export interface ScanResponse {
   attemptToken: string;
   person: PersonRecord;
   credentialType: CredentialType;
+}
+
+export interface SettingsRecord {
+  campusName: string;
+  faceStrictThreshold: number;
+  faceLooseThreshold: number;
+  attemptTokenTtl: number;
+  accessLogRetentionDays: number;
+  snapshotRetentionDays: number;
 }
 
 export interface VerifyResponse {

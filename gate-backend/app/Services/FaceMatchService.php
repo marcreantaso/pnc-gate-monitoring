@@ -29,8 +29,9 @@ class FaceMatchService
         }
         $distance = round(sqrt($sum), 4);
 
-        $strict = (float) config('gate.face.strict_threshold');
-        $loose = (float) config('gate.face.loose_threshold');
+        $settings = app(SettingsService::class);
+        $strict = (float) $settings->get('face_strict_threshold');
+        $loose = (float) $settings->get('face_loose_threshold');
 
         if ($distance <= $strict) {
             return ['outcome' => 'GRANTED', 'distance' => $distance];

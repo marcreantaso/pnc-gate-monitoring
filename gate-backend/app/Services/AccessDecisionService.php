@@ -17,7 +17,10 @@ use Illuminate\Support\Str;
 
 class AccessDecisionService
 {
-    public function __construct(private readonly FaceMatchService $faceMatch) {}
+    public function __construct(
+        private readonly FaceMatchService $faceMatch,
+        private readonly SettingsService $settings,
+    ) {}
 
     public function issueAttemptToken(Gate $gate, Credential $credential, GateDirection $direction): string
     {
@@ -29,7 +32,7 @@ class AccessDecisionService
             'user_id' => $credential->user_id,
             'direction' => $direction->value,
             'credential_type' => $credential->type->value,
-        ], now()->addSeconds((int) config('gate.attempt_token_ttl')));
+        ], now()->addSeconds((int) $this->settings->get('attempt_token_ttl')));
 
         return $token;
     }

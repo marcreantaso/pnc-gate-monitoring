@@ -51,7 +51,13 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     }
   }
 
-  function exportCsv(rows: AccessLogRecord[]) {
+  async function exportCsv(rows: AccessLogRecord[]) {
+    try {
+      await gateApi.logExport('access-logs', rows.length);
+    } catch (err) {
+      error.value = extractApiError(err, 'Export blocked: audit log unavailable.');
+      return;
+    }
     const header = 'Time,ID,Name,Department,Gate,Direction,Credential,FaceScore,Decision,Reason';
     const csvRows = rows.map((l) =>
       [

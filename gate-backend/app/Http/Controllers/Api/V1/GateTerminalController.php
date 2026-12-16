@@ -10,14 +10,17 @@ use App\Http\Requests\GateVerifyRequest;
 use App\Http\Resources\AccessLogResource;
 use App\Http\Resources\UserResource;
 use App\Models\Credential;
+use App\Enums\SecurityEventType;
 use App\Models\Gate;
 use App\Services\AccessDecisionService;
+use App\Services\SecurityLogService;
 use Illuminate\Http\JsonResponse;
 
 class GateTerminalController extends Controller
 {
-    public function scan(GateScanRequest $request, AccessDecisionService $decisionService): JsonResponse
+    public function scan(GateScanRequest $request, AccessDecisionService $decisionService, SecurityLogService $audit): JsonResponse
     {
+        $this->authorize('operate', Gate::class);
         $gate = Gate::findOrFail($request->integer('gate_id'));
         $direction = GateDirection::from($request->string('direction')->toString());
         $type = CredentialType::from($request->string('credential_type')->toString());
@@ -33,6 +36,12 @@ class GateTerminalController extends Controller
             return response()->json(['message' => 'CREDENTIAL_NOT_FOUND'], 404);
         }
 
+        $audit->record(SecurityEventType::DeviceTokenIssued, $request->user(), $gate, [
+            'type' => 'attempt_token',
+            'credential_type' => $type->value,
+            'direction' => $direction->value,
+        ], $request);
+
         return response()->json([
             'attemptToken' => $decisionService->issueAttemptToken($gate, $credential, $direction),
             'person' => new UserResource($credential->user),
@@ -42,6 +51,7 @@ class GateTerminalController extends Controller
 
     public function verify(GateVerifyRequest $request, AccessDecisionService $decisionService): JsonResponse
     {
+        $this->authorize('operate', Gate::class);
         $gate = Gate::findOrFail($request->integer('gate_id'));
         $direction = GateDirection::from($request->string('direction')->toString());
         $embedding = array_map('floatval', $request->input('embedding'));

@@ -4,14 +4,21 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\EnrollmentController;
 use App\Http\Controllers\Api\V1\GateTerminalController;
 use App\Http\Controllers\Api\V1\MonitoringController;
+use App\Http\Controllers\Api\V1\SecurityLogController;
+use App\Http\Controllers\Api\V1\SettingsController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/monitoring', [MonitoringController::class, 'summary']);
+
+    Route::get('/settings', [SettingsController::class, 'index']);
+    Route::put('/settings', [SettingsController::class, 'update']);
+    Route::get('/security-logs', [SecurityLogController::class, 'index']);
+    Route::post('/security-logs/export', [SecurityLogController::class, 'storeExport']);
 
     Route::get('/users', [EnrollmentController::class, 'index']);
     Route::post('/users', [EnrollmentController::class, 'storeUser']);
@@ -19,6 +26,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/users/{user}/credentials/{credential}/toggle', [EnrollmentController::class, 'toggleCredential']);
     Route::post('/users/{user}/face-profile', [EnrollmentController::class, 'enrollFace']);
 
-    Route::post('/gate/scan', [GateTerminalController::class, 'scan']);
-    Route::post('/gate/verify', [GateTerminalController::class, 'verify']);
+    Route::post('/gate/scan', [GateTerminalController::class, 'scan'])->middleware('throttle:gate');
+    Route::post('/gate/verify', [GateTerminalController::class, 'verify'])->middleware('throttle:gate');
 });

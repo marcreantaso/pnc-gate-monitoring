@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\SecurityEventType;
 use App\Enums\UserStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\EnrollFaceRequest;
@@ -12,6 +13,7 @@ use App\Models\Credential;
 use App\Models\FaceProfile;
 use App\Models\Presence;
 use App\Models\User;
+use App\Services\SecurityLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -20,12 +22,14 @@ class EnrollmentController extends Controller
 {
     public function index(): JsonResponse
     {
+        $this->authorize('viewAny', User::class);
         $users = User::with(['credentials', 'faceProfile', 'presence'])->latest('id')->get();
         return response()->json(['data' => UserResource::collection($users)]);
     }
 
-    public function storeUser(StoreUserRequest $request): JsonResponse
+    public function storeUser(StoreUserRequest $request, SecurityLogService $audit): JsonResponse
     {
+        $this->authorize('create', User::class);
         $user = User::create([
             'display_id' => $request->string('display_id'),
             'full_name' => $request->string('full_name'),
@@ -37,31 +41,43 @@ class EnrollmentController extends Controller
         ]);
 
         Presence::create(['user_id' => $user->id, 'is_inside' => false]);
+        $audit->record(SecurityEventType::UserCreated, $request->user(), $user, [], $request);
 
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))], 201);
     }
 
-    public function storeCredential(StoreCredentialRequest $request, User $user): JsonResponse
+    public function storeCredential(StoreCredentialRequest $request, User $user, SecurityLogService $audit): JsonResponse
     {
-        $user->credentials()->create([
+        $this->authorize('create', Credential::class);
+        $credential = $user->credentials()->create([
             'type' => $request->string('type'),
             'value' => $request->string('value'),
             'active' => true,
         ]);
+        $audit->record(SecurityEventType::CredentialCreated, $request->user(), $credential, [
+            'user_id' => $user->id,
+            'type' => $credential->type->value,
+        ], $request);
 
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))], 201);
     }
 
-    public function toggleCredential(User $user, Credential $credential): JsonResponse
+    public function toggleCredential(User $user, Credential $credential, SecurityLogService $audit): JsonResponse
     {
+        $this->authorize('update', $credential);
         abort_if($credential->user_id !== $user->id, 404);
         $credential->update(['active' => !$credential->active]);
+        $audit->record(SecurityEventType::CredentialToggled, request()->user(), $credential, [
+            'user_id' => $user->id,
+            'active' => $credential->active,
+        ], request());
 
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
     }
 
-    public function enrollFace(EnrollFaceRequest $request, User $user): JsonResponse
+    public function enrollFace(EnrollFaceRequest $request, User $user, SecurityLogService $audit): JsonResponse
     {
+        $this->authorize('update', new FaceProfile);
         $profile = FaceProfile::firstOrNew(['user_id' => $user->id]);
         $incoming = array_map('floatval', $request->input('embedding'));
         $count = (int) ($profile->samples_count ?? 0);
@@ -80,6 +96,10 @@ class EnrollmentController extends Controller
         $profile->samples_count = $count + 1;
         $profile->consented_at ??= now();
         $profile->save();
+        $audit->record(SecurityEventType::FaceEnrolled, $request->user(), $profile, [
+            'user_id' => $user->id,
+            'samples_count' => $profile->samples_count,
+        ], $request);
 
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
     }

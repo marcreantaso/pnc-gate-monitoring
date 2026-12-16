@@ -1,30 +1,27 @@
 # Handoff
 - Date: 2026-12-16
-- Branch: `fix/logo-dark-mode`
-- Task: stop vendor/generated files showing as 5,486 Source Control changes; keep history and the dark-mode logo fix.
-- Root cause: Scenario A — `gate-backend/vendor/` (5,455 files) was staged only in the local index; HEAD and all pushed branches/history contain 0 vendor/node_modules files. Root `.gitignore` lacked vendor rules and no per-project `.gitignore` existed.
+- Branch: `feat/access-control-audit`
+- Task: Phase 1 — admin-only access control, tamper-evident security_logs, rate limiting, settings page, retention/audit commands.
+- Root cause: n/a (feature phase). Roles were admin/guard with no endpoint policies; no security audit log existed.
 ## Files changed
-- `gate-backend/.gitignore`, `gate-frontend/.gitignore`, `gate-backend/bootstrap/cache/.gitignore` — new ignore rules (lockfiles and `.env.example` stay trackable).
-- `.gitignore` (root) — ignore stray root `/package-lock.json` created by npm installs.
-- `.vscode/settings.json` — watcher/search excludes for vendor, node_modules, storage/logs, dist.
-- Laravel scaffold source (28 files: `artisan`, `config/`, `public/`, `app/Providers/`, `bootstrap/providers.php`, `composer.lock`, `storage/**/.gitignore`) — now tracked.
-- `gate-frontend/AGENTS.md` — rule: never commit vendor/node_modules/.env; check staged count before every commit.
-- `gate-frontend/HANDOFF.md` — this file.
+- Backend: `security_logs`+`settings` migration (also demotes legacy `guard` users to role=null), `SecurityEventType`, `SecurityLog`/`Setting` models, `SecurityLogService` (SHA-256 chain, canonical JSON), `SettingsService`, 7 policies, `SettingsController`/`SecurityLogController`, `UpdateSettingsRequest`/`LogExportRequest`, `audit:verify` + `security:prune-retention` commands, rate limiters (api/login/gate), authorize+audit wiring in auth/enrollment/gate/monitoring controllers, thresholds/TTL now read settings, guard removed (enum, seeder, login).
+- Frontend: `SettingsView` + `/settings` route/nav, settings store/service/types, admin-only `StaffRole`, monitoring CSV export now logs `data.exported` first and aborts if logging fails.
+- Docs: README permission matrix, audit/retention and backup/restore commands; AGENTS rule already present.
 ## Verification results
-- Local index: 5,486 staged → 0 after mixed reset; restaged by folder (3, then 32, then 33) with no vendor/generated files.
-- Fresh clone (`/tmp`, `fix/logo-dark-mode`): status 0 staged / 0 changed before installs; `git ls-files` = 138, none under vendor/node_modules; none in all history.
-- KEEP list present in clone: AGENTS.md, README.md, HANDOFF.md; logo asset corner alpha `[0,0,0,0]`; `PnCgaBrand.vue` intact.
-- `gate-backend/composer.lock` and `gate-frontend/package-lock.json` tracked; no `.env` tracked (only `.env.example` ever was).
-- Fresh clone: `composer install` ✓ (`php artisan --version` works), `npm install` ✓, `npm run build` ✓, `npm run lint` ✓.
-- `.git` in fresh clone is 15M, above the ~10M target — legitimate blobs (face models, crest PNGs), not vendor; pack was already 12.7 MiB.
+- PHP syntax: all changed files `php -l` OK. Migration: `migrate --pretend` OK; additive `migrate` on dev MySQL OK; full `migrate:fresh --seed` unverified (local MySQL user cannot create a test database).
+- HTTP smoke (live serve, seeded admin): failed login 401, login 200, settings GET/PUT 200, export-log 201, gate scan 200, security-logs 200, users 200, monitoring 200.
+- `php artisan audit:verify`: chain OK (6 rows after smoke). `security:prune-retention`: OK, pruned 0.
+- Frontend: `npm run build` OK, `npm run lint` OK (pre-existing chunk-size warning only).
+- Bugs found+fixed during verification: missing `AuthorizesRequests` trait, enum-cast role comparisons in policies/requests, microsecond timestamps and MySQL JSON key order in hash canonicalization, legacy guard row breaking enum cast.
 ## Open issues
-- Root `package-lock.json` reappears on `npm install` at workspace detection; now ignored at root, frontend lockfile unaffected.
-- VS Code Source Control emptiness in the clone is unverified headlessly (close all VS Code windows; reopen only `pnc-gate-monitoring`).
-- `main` does not yet contain the logo fix, docs, or these ignore rules — merge `fix/logo-dark-mode` when ready.
+- Fresh-database migrate+seed not executed (no CREATE DATABASE privilege locally); run in CI/staging.
+- Dev DB security_logs contains smoke-test rows from verification.
+- `main` still lacks logo fix, ignore rules, and Phase 1 — merge `fix/logo-dark-mode` first, then this branch.
 ## Next step
-Merge `fix/logo-dark-mode` into `main`, then delete stale local clones.
+Proceed with Phase 2 (people and credentials) on a new `feat/people-credentials` branch after merging prior branches.
 ## Commands to run
 ```bash
+php artisan migrate --seed
+php artisan audit:verify
 npm --prefix gate-frontend run build
-git clone git@github.com:marcreantaso/pnc-gate-monitoring.git
 ```

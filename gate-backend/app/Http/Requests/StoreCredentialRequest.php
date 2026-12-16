@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\CredentialType;
+use App\Enums\UserRole;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -10,7 +11,7 @@ class StoreCredentialRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->role === UserRole::Admin;
     }
 
     public function rules(): array

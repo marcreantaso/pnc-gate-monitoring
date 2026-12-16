@@ -13,7 +13,7 @@ const password = ref('');
 async function submit() {
   const ok = await auth.login(displayId.value.trim(), password.value);
   if (ok) {
-    await router.push(auth.user?.role === 'guard' ? '/terminal' : '/monitoring');
+    await router.push('/monitoring');
   }
 }
 </script>

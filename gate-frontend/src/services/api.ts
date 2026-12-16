@@ -5,6 +5,7 @@ import type {
   MonitoringSummary,
   PersonRecord,
   ScanResponse,
+  SettingsRecord,
   StaffRole,
   UserStatus,
   VerifyResponse,
@@ -145,6 +146,43 @@ export const gateApi = {
       credential_value: payload.credentialValue,
     });
     return data;
+  },
+
+  async getSettings(): Promise<SettingsRecord> {
+    const { data } = await http.get<{ data: Record<string, unknown> }>('/api/settings');
+    const s = data.data;
+    return {
+      campusName: String(s.campus_name ?? ''),
+      faceStrictThreshold: Number(s.face_strict_threshold ?? 0),
+      faceLooseThreshold: Number(s.face_loose_threshold ?? 0),
+      attemptTokenTtl: Number(s.attempt_token_ttl ?? 0),
+      accessLogRetentionDays: Number(s.access_log_retention_days ?? 0),
+      snapshotRetentionDays: Number(s.snapshot_retention_days ?? 0),
+    };
+  },
+
+  async updateSettings(payload: SettingsRecord): Promise<SettingsRecord> {
+    const { data } = await http.put<{ data: Record<string, unknown> }>('/api/settings', {
+      campus_name: payload.campusName,
+      face_strict_threshold: payload.faceStrictThreshold,
+      face_loose_threshold: payload.faceLooseThreshold,
+      attempt_token_ttl: payload.attemptTokenTtl,
+      access_log_retention_days: payload.accessLogRetentionDays,
+      snapshot_retention_days: payload.snapshotRetentionDays,
+    });
+    const s = data.data;
+    return {
+      campusName: String(s.campus_name ?? ''),
+      faceStrictThreshold: Number(s.face_strict_threshold ?? 0),
+      faceLooseThreshold: Number(s.face_loose_threshold ?? 0),
+      attemptTokenTtl: Number(s.attempt_token_ttl ?? 0),
+      accessLogRetentionDays: Number(s.access_log_retention_days ?? 0),
+      snapshotRetentionDays: Number(s.snapshot_retention_days ?? 0),
+    };
+  },
+
+  async logExport(dataset: string, rowCount: number): Promise<void> {
+    await http.post('/api/security-logs/export', { dataset, row_count: rowCount });
   },
 
   async verifyGate(payload: {

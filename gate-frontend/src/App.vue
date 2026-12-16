@@ -17,6 +17,7 @@ const navItems = [
   { to: '/monitoring', label: 'Monitoring' },
   { to: '/enrollment', label: 'Enrollment' },
   { to: '/terminal', label: 'Gate Terminal' },
+  { to: '/settings', label: 'Settings' },
 ];
 
 watch(

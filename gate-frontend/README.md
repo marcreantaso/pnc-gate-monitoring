@@ -23,3 +23,34 @@ Implemented in `AccessDecisionService::verify` (`../gate-backend/app/Services/Ac
 3. User status is active — else `DENIED / USER_INACTIVE`.
 4. Presence matches direction (anti-passback: `In` only while outside, `Out` only while inside) — else `DENIED / PRESENCE_MISMATCH`.
 5. Face check: no profile → `DENIED / FACE_NOT_ENROLLED`; inconclusive scan → `RETRY` (not logged); match → `GRANTED / FACE_MATCHED` (presence updated); mismatch → `DENIED / FACE_MISMATCH`.
+
+## Permissions
+
+System Administrator (`admin`) is the only role that can log in and manage the system. Students do not log in. Every authenticated endpoint requires `admin` (enforced by policies):
+
+| Endpoint group | System Administrator | Student / other |
+|---|---|---|
+| `POST /login`, `/me`, `/logout` | Yes (login itself is `admin`-only) | No |
+| `GET /monitoring`, access-log exports | Yes | No |
+| `/users`, credentials, face enrollment | Yes | No |
+| `/gate/scan`, `/gate/verify` (terminal operated by admin) | Yes | No |
+| `GET/PUT /settings`, `GET /security-logs`, export logging | Yes | No |
+
+## Audit log and retention
+
+Security events (logins, failed logins, credential and setting changes, device-token events, data exports, footage views from Phase 7) are written to the append-only, hash-chained `security_logs` table. Verify and prune from `gate-backend/`:
+
+```bash
+php artisan audit:verify            # recomputes the SHA-256 hash chain; non-zero exit if broken
+php artisan security:prune-retention # deletes access_logs older than the retention setting; security_logs are never pruned
+```
+
+## Backup and restore
+
+Using the MySQL settings from `gate-backend/.env` (never commit `.env`):
+
+```bash
+mysqldump -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USERNAME" -p "$DB_DATABASE" > backup-$(date +%F).sql
+mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USERNAME" -p "$DB_DATABASE" < backup-$(date +%F).sql
+php artisan migrate --force   # after restore, apply any newer migrations
+```

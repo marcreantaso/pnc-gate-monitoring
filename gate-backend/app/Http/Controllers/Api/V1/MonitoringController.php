@@ -17,6 +17,7 @@ class MonitoringController extends Controller
 {
     public function summary(Request $request): JsonResponse
     {
+        $this->authorize('viewAny', AccessLog::class);
         $today = today();
 
         $logsQuery = AccessLog::with(['user', 'gate'])

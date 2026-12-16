@@ -33,16 +33,6 @@ class GateSystemSeeder extends Seeder
             'status' => UserStatus::Active,
         ]);
 
-        $guard = User::create([
-            'display_id' => 'GRD001',
-            'full_name' => 'Juan Dela Cruz',
-            'email' => 'guard@pnc.edu.ph',
-            'password' => Hash::make('Password123!'),
-            'role' => UserRole::Guard,
-            'department' => 'Campus Security',
-            'status' => UserStatus::Active,
-        ]);
-
         $student = User::create([
             'display_id' => '2302510',
             'full_name' => 'Marc Gian R. Reantaso',
@@ -54,11 +44,10 @@ class GateSystemSeeder extends Seeder
         ]);
 
         Credential::create(['user_id' => $admin->id, 'type' => CredentialType::Rfid, 'value' => 'RFID-ADMIN001', 'active' => true]);
-        Credential::create(['user_id' => $guard->id, 'type' => CredentialType::Rfid, 'value' => 'RFID-GRD001', 'active' => true]);
         Credential::create(['user_id' => $student->id, 'type' => CredentialType::Barcode, 'value' => '2302510', 'active' => true]);
         Credential::create(['user_id' => $student->id, 'type' => CredentialType::Qr, 'value' => 'PNC-QR-2302510', 'active' => true]);
 
-        foreach ([$admin, $guard, $student] as $person) {
+        foreach ([$admin, $student] as $person) {
             FaceProfile::create([
                 'user_id' => $person->id,
                 'embedding' => array_fill(0, 128, 0.05),
@@ -73,7 +62,7 @@ class GateSystemSeeder extends Seeder
         }
 
         AccessLog::create([
-            'user_id' => $guard->id,
+            'user_id' => $admin->id,
             'gate_id' => $mainGate->id,
             'direction' => GateDirection::In,
             'credential_type' => CredentialType::Rfid,
@@ -82,5 +71,7 @@ class GateSystemSeeder extends Seeder
             'reason' => 'FACE_MATCHED',
             'scanned_at' => now(),
         ]);
+
+        app(\App\Services\SettingsService::class)->seedDefaults($admin);
     }
 }
