@@ -5,6 +5,10 @@ import type {
   StudentImportReport,
   MonitoringSummary,
   PersonRecord,
+  AccessScheduleRecord,
+  GateFactorRecord,
+  GateRecord,
+  HeartbeatRecord,
   ScanResponse,
   SettingsRecord,
   StaffRole,
@@ -200,6 +204,72 @@ export const gateApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
     return data.data;
+  },
+
+  async getGates(): Promise<GateRecord[]> {
+    const { data } = await http.get<{ data: GateRecord[] }>('/api/gates');
+    return data.data;
+  },
+
+  async updateControllerSettings(gateId: number, payload: { driver: string; controllerHost: string; controllerPort: string; relayChannel: string }): Promise<GateRecord> {
+    const { data } = await http.put<{ data: GateRecord }>(`/api/gates/${gateId}/controller-settings`, {
+      driver: payload.driver,
+      controller_host: payload.controllerHost || null,
+      controller_port: payload.controllerPort ? Number(payload.controllerPort) : null,
+      relay_channel: payload.relayChannel ? Number(payload.relayChannel) : null,
+    });
+    return data.data;
+  },
+
+  async updateMaintenance(gateId: number, maintenanceMode: boolean, maintenanceMessage: string): Promise<GateRecord> {
+    const { data } = await http.put<{ data: GateRecord }>(`/api/gates/${gateId}/maintenance`, {
+      maintenance_mode: maintenanceMode,
+      maintenance_message: maintenanceMessage || null,
+    });
+    return data.data;
+  },
+
+  async getHeartbeats(gateId: number): Promise<HeartbeatRecord[]> {
+    const { data } = await http.get<{ data: HeartbeatRecord[] }>(`/api/gates/${gateId}/heartbeats`);
+    return data.data;
+  },
+
+  async recordHeartbeat(gateId: number, deviceType: string): Promise<void> {
+    await http.post(`/api/gates/${gateId}/heartbeats`, {
+      device_type: deviceType,
+      device_key: `${deviceType}-1`,
+      status: 'online',
+      details: { simulated: true },
+    });
+  },
+
+  async emergencyRelease(gateId: number, password: string, reason: string): Promise<Record<string, unknown>> {
+    const { data } = await http.post<{ data: Record<string, unknown> }>(`/api/gates/${gateId}/emergency-release`, { password, reason });
+    return data.data;
+  },
+
+  async getGateFactors(gateId: number): Promise<GateFactorRecord[]> {
+    const { data } = await http.get<{ data: GateFactorRecord[] }>(`/api/gates/${gateId}/factors`);
+    return data.data;
+  },
+
+  async upsertGateFactor(gateId: number, payload: { user_type: string; enabled: boolean; require_face: boolean; liveness_required: boolean }): Promise<GateFactorRecord> {
+    const { data } = await http.put<{ data: GateFactorRecord }>(`/api/gates/${gateId}/factors`, payload);
+    return data.data;
+  },
+
+  async getGateSchedules(gateId: number): Promise<AccessScheduleRecord[]> {
+    const { data } = await http.get<{ data: AccessScheduleRecord[] }>(`/api/gates/${gateId}/schedules`);
+    return data.data;
+  },
+
+  async createGateSchedule(gateId: number, payload: { user_type: string; day_of_week: number; start_time: string; end_time: string }): Promise<AccessScheduleRecord> {
+    const { data } = await http.post<{ data: AccessScheduleRecord }>(`/api/gates/${gateId}/schedules`, { ...payload, enabled: true });
+    return data.data;
+  },
+
+  async deleteGateSchedule(gateId: number, scheduleId: number): Promise<void> {
+    await http.delete(`/api/gates/${gateId}/schedules/${scheduleId}`);
   },
 
   async getSettings(): Promise<SettingsRecord> {

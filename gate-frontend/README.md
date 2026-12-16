@@ -35,6 +35,8 @@ System Administrator (`admin`) is the only role that can log in and manage the s
 | `/users`, credentials, face enrollment | Yes | No |
 | `/gate/scan`, `/gate/verify` (terminal operated by admin) | Yes | No |
 | `GET/PUT /settings`, `GET /security-logs`, export logging | Yes | No |
+| Gates: controller settings, heartbeats, factors, schedules | Yes | No |
+| `POST /gates/{gate}/emergency-release` (separate permission + password re-entry) | Yes | No |
 
 ## Audit log and retention
 

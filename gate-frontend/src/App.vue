@@ -17,6 +17,7 @@ const navItems = [
   { to: '/monitoring', label: 'Monitoring' },
   { to: '/enrollment', label: 'Enrollment' },
   { to: '/terminal', label: 'Gate Terminal' },
+  { to: '/gates', label: 'Gates' },
   { to: '/settings', label: 'Settings' },
 ];
 

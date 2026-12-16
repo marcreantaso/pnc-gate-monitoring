@@ -120,6 +120,15 @@ class AccessDecisionService
         }
         $factors['schedule'] = 'pass';
 
+        if ($gate->maintenance_mode) {
+            Cache::forget($this->cacheKey($attemptToken));
+            $factors['maintenance'] = 'fail';
+            $log = $this->writeLog($user, $gate, $direction, $credential->type, null, AccessDecision::Denied, 'MAINTENANCE_MODE', $this->duration($startedAt), $factors, operatorId: $operatorId);
+
+            return ['decision' => AccessDecision::Denied->value, 'reason' => 'MAINTENANCE_MODE', 'face_score' => null, 'log' => $log];
+        }
+        $factors['maintenance'] = 'pass';
+
         $isInside = (bool) ($user->presence?->is_inside ?? false);
         $presenceValid = ($direction === GateDirection::In && !$isInside)
             || ($direction === GateDirection::Out && $isInside);

@@ -1,27 +1,27 @@
 # Handoff
 - Date: 2026-12-16
-- Branch: `feat/access-pipeline`
-- Task: Phase 3 — cheapest-first decision pipeline with liveness, per-gate/user-type factors, schedules, queue gate command with ack, broadcast event, OVERRIDE procedure, access-log filters/drawer/PDF.
-- Root cause: n/a (feature phase). Pipeline had no liveness, schedule, factor config, queue, or override.
+- Branch: `feat/gates`
+- Task: Phase 4 — gate controller settings, device heartbeats, maintenance mode, emergency release; fail-secure default.
+- Root cause: n/a (feature phase). Gates had only name/location/static online flag.
 ## Files changed
-- Backend: migrations `000004` (gate_factors, access_schedules, access_overrides; access_logs duration_ms/factors/is_override/gate_command_status) + `000005` (jobs/failed_jobs); `AccessDecisionService` reworked (token→credential→status→permission→schedule→direction→liveness→face, transactional log+presence+security event, duration_ms, after-commit queue+broadcast dispatch); `SendGateCommand` job (3 tries, backoff, ack status); hardware interface + simulated/real drivers (`SIMULATE_HARDWARE`); `AccessDecided` broadcast event + broadcasting config (log driver until Phase 6 Reverb); override endpoint (distinct approver admin + password re-check, reason required); gate factor/schedule endpoints; monitoring filters (date/credential) + server PDF export (audit-logged).
-- Frontend: blink liveness challenge (`useLiveness`, EAR over landmarks), terminal wiring (liveness required from scan response), `OverridePanel` (subject, reason, approver+password), monitoring date/credential filters, details drawer (factors/duration/command status), Export PDF button.
+- Backend: migration `000006` (gate driver/host/port/relay + maintenance fields; `gate_heartbeats`, `alerts`, `gate_emergency_releases`); `Gate` fields/relations, `GateResource` extended; `GatesController` (list, controller settings, maintenance, heartbeat record/list, emergency release with separate `emergencyRelease` policy ability + password re-entry); `AlertsController` index; `HeartbeatService` (90s stale → offline), `AlertService` (15m dedupe), `gates:simulate-heartbeats` command; pipeline denies `MAINTENANCE_MODE` before liveness/face; emergency release writes critical security log + raises alert, opens via configured driver (503 if unacknowledged).
+- Frontend: Gates page (`/gates`) with `GateCard` (controller settings, maintenance, emergency release), `GateHeartbeats` (record simulated heartbeats, effective status), `GateAccessConfig` (factors + schedules UI), gates store; terminal shows maintenance banner/message from gate data; README matrix rows added.
 ## Verification results
-- PHP lint OK; migrations applied on dev MySQL OK; fresh-DB migrate still unverified (local privileges).
-- HTTP smoke: factor PUT 200; scan reports livenessRequired; verify without liveness → RETRY/LIVENESS_FAILED; with liveness → GRANTED/FACE_MATCHED, durationMs present, gate command `acknowledged` (sync queue); future-window schedule → SCHEDULE_DENIED; override by distinct approver → GRANTED/OVERRIDE; PDF export starts `%PDF`; filtered logs OK.
-- `audit:verify` chain OK (55 rows). Frontend build+lint pass.
-- Bugs found+fixed: broadcasting config bracket; seeded face embeddings in dev DB encrypted under an old key (MAC invalid) — cleared dev profiles and re-enrolled via API (fresh seeds unaffected).
+- PHP lint OK; migration applied on dev MySQL OK; fresh-DB migrate still unverified (local privileges). `gates:simulate-heartbeats` recorded 16 (2 gates × 4 devices, dev DB has duplicate seeded gates).
+- HTTP smoke: gates list fields OK; controller PUT 200; 4 device heartbeats online; maintenance on → verify DENIED/MAINTENANCE_MODE; emergency wrong password 422; correct password 200 acknowledged+simulated with critical alert raised; alerts list shows it; maintenance restored off.
+- Stale heartbeat effective status = offline (unit check via bootstrap). `audit:verify` chain OK (60 rows).
+- Frontend build+lint pass (pre-existing chunk warning only).
 ## Open issues
-- Broadcast event dispatches via `log` driver; real Reverb transport/client is Phase 6 (terminal still polls monitoring).
-- Liveness is blink-only browser challenge — documented limitation, not presentation-attack proof.
-- Real gate controller driver is a stub that fails loudly; only simulated driver tested. No real hardware tested.
-- Prior branches unmerged into `main`; dev DB contains smoke-test data (students, approver ADMIN002, schedules logic rows removed).
+- Heartbeat ingestion requires admin session (no device-token auth yet — Phase 6/7 device events); simulated command/UI button labelled Simulated.
+- Real controller driver remains stub (fails loudly); emergency release on real driver would 503+alert, gate stays closed (fail-secure). No real hardware tested.
+- Alerts workflow (ack/resolve/notify) is Phase 6; only raise+list implemented here.
+- Prior branches unmerged into `main`; dev DB has duplicate seeded gates and smoke data.
 ## Next step
-Proceed with Phase 4 (gates) on `feat/gates` after merging prior branches.
+Proceed with Phase 5 (dashboard and reports) on `feat/dashboard-reports` after merging prior branches.
 ## Commands to run
 ```bash
 php artisan migrate
-php artisan queue:work
+php artisan gates:simulate-heartbeats
 php artisan audit:verify
 npm --prefix gate-frontend run build
 ```

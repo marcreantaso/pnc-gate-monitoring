@@ -44,6 +44,41 @@ export interface GateRecord {
   name: string;
   location: string;
   online: boolean;
+  driver: string;
+  controllerHost: string | null;
+  controllerPort: number | null;
+  relayChannel: number | null;
+  maintenanceMode: boolean;
+  maintenanceMessage: string | null;
+}
+
+export interface HeartbeatRecord {
+  id: number;
+  deviceType: string;
+  deviceKey: string;
+  status: string;
+  reportedStatus: string;
+  lastSeenAt: string | null;
+  details: Record<string, unknown> | null;
+}
+
+export interface GateFactorRecord {
+  id: number;
+  gate_id: number;
+  user_type: string;
+  enabled: boolean;
+  require_face: boolean;
+  liveness_required: boolean;
+}
+
+export interface AccessScheduleRecord {
+  id: number;
+  gate_id: number;
+  user_type: string;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  enabled: boolean;
 }
 
 export interface AccessLogRecord {

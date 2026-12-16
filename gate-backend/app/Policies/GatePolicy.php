@@ -37,4 +37,9 @@ class GatePolicy
     {
         return $this->viewAny($user);
     }
+
+    public function emergencyRelease(User $user): bool
+    {
+        return $this->viewAny($user);
+    }
 }

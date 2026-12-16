@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import OverridePanel from '../components/gate/OverridePanel.vue';
 import { useCodeScanner } from '../composables/useCodeScanner';
 import { useFaceApi } from '../composables/useFaceApi';
@@ -34,6 +34,7 @@ const {
   stop: stopLiveness,
 } = useLiveness(faceVideoRef);
 const allUsers = ref<PersonRecord[]>([]);
+const selectedGate = computed(() => monitoring.gates.find((g) => g.id === terminal.gateId));
 
 onMounted(async () => {
   allUsers.value = await gateApi.getUsers().catch(() => []);
@@ -95,6 +96,10 @@ async function verifyLiveFace() {
           {{ dir }}
         </button>
       </div>
+    </div>
+
+    <div v-if="selectedGate?.maintenanceMode" class="rounded-[var(--radius-card)] border border-[var(--warning)] bg-[var(--surface)] p-4 text-sm font-semibold text-[var(--warning)]">
+      {{ selectedGate.maintenanceMessage || 'Gate under maintenance.' }}
     </div>
 
     <div v-if="terminal.phase === 'SCAN'" class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-6 space-y-5">

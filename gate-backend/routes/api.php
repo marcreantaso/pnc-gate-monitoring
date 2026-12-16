@@ -3,7 +3,9 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\EnrollmentController;
 use App\Http\Controllers\Api\V1\GateConfigController;
+use App\Http\Controllers\Api\V1\AlertsController;
 use App\Http\Controllers\Api\V1\GateTerminalController;
+use App\Http\Controllers\Api\V1\GatesController;
 use App\Http\Controllers\Api\V1\MonitoringController;
 use App\Http\Controllers\Api\V1\SecurityLogController;
 use App\Http\Controllers\Api\V1\StudentsController;
@@ -17,6 +19,13 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/monitoring', [MonitoringController::class, 'summary']);
     Route::get('/access-logs/export.pdf', [MonitoringController::class, 'exportPdf']);
+    Route::get('/gates', [GatesController::class, 'index']);
+    Route::put('/gates/{gate}/controller-settings', [GatesController::class, 'updateControllerSettings']);
+    Route::put('/gates/{gate}/maintenance', [GatesController::class, 'updateMaintenance']);
+    Route::get('/gates/{gate}/heartbeats', [GatesController::class, 'heartbeats']);
+    Route::post('/gates/{gate}/heartbeats', [GatesController::class, 'recordHeartbeat']);
+    Route::post('/gates/{gate}/emergency-release', [GatesController::class, 'emergencyRelease'])->middleware('throttle:gate');
+    Route::get('/alerts', [AlertsController::class, 'index']);
     Route::get('/gates/{gate}/factors', [GateConfigController::class, 'factors']);
     Route::put('/gates/{gate}/factors', [GateConfigController::class, 'upsertFactor']);
     Route::get('/gates/{gate}/schedules', [GateConfigController::class, 'schedules']);
