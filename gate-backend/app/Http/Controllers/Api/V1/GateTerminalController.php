@@ -4,18 +4,23 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Enums\CredentialType;
 use App\Enums\GateDirection;
+use App\Enums\SecurityEventType;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\GateScanRequest;
 use App\Http\Requests\GateVerifyRequest;
+use App\Http\Requests\OverrideGateRequest;
 use App\Http\Resources\AccessLogResource;
 use App\Http\Resources\UserResource;
 use App\Models\Credential;
-use App\Enums\SecurityEventType;
 use App\Models\Gate;
+use App\Models\User;
 use App\Services\AccessDecisionService;
 use App\Services\SecurityLogService;
 use App\Services\SignedQrService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class GateTerminalController extends Controller
 {
@@ -48,10 +53,14 @@ class GateTerminalController extends Controller
             'direction' => $direction->value,
         ], $request);
 
+        $requirements = $decisionService->requirementsFor($gate, $credential->user);
+
         return response()->json([
-            'attemptToken' => $decisionService->issueAttemptToken($gate, $credential, $direction),
+            'attemptToken' => $decisionService->issueAttemptToken($gate, $credential, $direction, $request->user()?->id),
             'person' => new UserResource($credential->user),
             'credentialType' => $type->value,
+            'faceRequired' => $requirements['faceRequired'],
+            'livenessRequired' => $requirements['livenessRequired'],
         ]);
     }
 
@@ -66,7 +75,8 @@ class GateTerminalController extends Controller
             $request->string('attempt_token')->toString(),
             $gate,
             $direction,
-            $embedding
+            $embedding,
+            (bool) $request->input('liveness_passed', false),
         );
 
         return response()->json([
@@ -74,6 +84,35 @@ class GateTerminalController extends Controller
             'reason' => $result['reason'],
             'faceScore' => $result['face_score'],
             'log' => $result['log'] ? new AccessLogResource($result['log']) : null,
+        ]);
+    }
+
+    public function override(OverrideGateRequest $request, AccessDecisionService $decisionService): JsonResponse
+    {
+        $this->authorize('operate', Gate::class);
+        $operator = $request->user();
+        $approver = User::findOrFail($request->integer('approver_id'));
+
+        if ($approver->id === $operator->id) {
+            throw ValidationException::withMessages(['approver_id' => 'Approver must be a different administrator.']);
+        }
+        if ($approver->role !== UserRole::Admin || !Hash::check($request->string('approver_password')->toString(), $approver->password)) {
+            throw ValidationException::withMessages(['approver_password' => 'Approver credentials are invalid.']);
+        }
+
+        $gate = Gate::findOrFail($request->integer('gate_id'));
+        $subject = User::findOrFail($request->integer('user_id'));
+        $direction = GateDirection::from($request->string('direction')->toString());
+        $log = $decisionService->override(
+            $operator, $approver, $subject, $gate, $direction,
+            $request->string('reason')->toString(),
+        );
+
+        return response()->json([
+            'decision' => 'GRANTED',
+            'reason' => 'OVERRIDE',
+            'faceScore' => null,
+            'log' => new AccessLogResource($log),
         ]);
     }
 }

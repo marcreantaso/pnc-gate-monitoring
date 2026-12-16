@@ -57,6 +57,10 @@ export interface AccessLogRecord {
   direction: Direction;
   credentialType: CredentialType;
   faceScore: number | null;
+  durationMs: number | null;
+  factors: Record<string, string> | null;
+  isOverride: boolean;
+  gateCommandStatus: string | null;
   decision: Decision;
   reason: string;
   scannedAt: string;
@@ -74,6 +78,8 @@ export interface ScanResponse {
   attemptToken: string;
   person: PersonRecord;
   credentialType: CredentialType;
+  faceRequired: boolean;
+  livenessRequired: boolean;
 }
 
 export interface SettingsRecord {

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\EnrollmentController;
+use App\Http\Controllers\Api\V1\GateConfigController;
 use App\Http\Controllers\Api\V1\GateTerminalController;
 use App\Http\Controllers\Api\V1\MonitoringController;
 use App\Http\Controllers\Api\V1\SecurityLogController;
@@ -15,6 +16,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/monitoring', [MonitoringController::class, 'summary']);
+    Route::get('/access-logs/export.pdf', [MonitoringController::class, 'exportPdf']);
+    Route::get('/gates/{gate}/factors', [GateConfigController::class, 'factors']);
+    Route::put('/gates/{gate}/factors', [GateConfigController::class, 'upsertFactor']);
+    Route::get('/gates/{gate}/schedules', [GateConfigController::class, 'schedules']);
+    Route::post('/gates/{gate}/schedules', [GateConfigController::class, 'storeSchedule']);
+    Route::delete('/gates/{gate}/schedules/{schedule}', [GateConfigController::class, 'deleteSchedule']);
 
     Route::get('/settings', [SettingsController::class, 'index']);
     Route::put('/settings', [SettingsController::class, 'update']);
@@ -36,4 +43,5 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::post('/gate/scan', [GateTerminalController::class, 'scan'])->middleware('throttle:gate');
     Route::post('/gate/verify', [GateTerminalController::class, 'verify'])->middleware('throttle:gate');
+    Route::post('/gate/override', [GateTerminalController::class, 'override'])->middleware('throttle:gate');
 });

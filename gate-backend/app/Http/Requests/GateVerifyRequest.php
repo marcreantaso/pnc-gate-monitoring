@@ -22,6 +22,7 @@ class GateVerifyRequest extends FormRequest
             'direction' => ['required', Rule::enum(GateDirection::class)],
             'embedding' => ['required', 'array', 'size:128'],
             'embedding.*' => ['required', 'numeric'],
+            'liveness_passed' => ['sometimes', 'boolean'],
         ];
     }
 }

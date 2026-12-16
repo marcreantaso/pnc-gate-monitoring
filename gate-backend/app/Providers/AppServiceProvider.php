@@ -11,7 +11,9 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->bind(\App\Hardware\GateControllerInterface::class, fn () => config('gate.hardware.simulate')
+            ? new \App\Hardware\SimulatedGateController
+            : new \App\Hardware\RealGateController);
     }
 
     public function boot(): void

@@ -18,6 +18,9 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     direction?: string;
     decision?: string;
     search?: string;
+    credentialType?: string;
+    dateFrom?: string;
+    dateTo?: string;
   }) {
     try {
       const summary = await gateApi.getMonitoring(filters);
@@ -37,6 +40,9 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     direction?: string;
     decision?: string;
     search?: string;
+    credentialType?: string;
+    dateFrom?: string;
+    dateTo?: string;
   }) {
     stopPolling();
     pollTimer = window.setInterval(() => {

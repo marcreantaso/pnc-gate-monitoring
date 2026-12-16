@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { extractApiError, gateApi } from '../services/api';
 import { useMonitoringStore } from '../stores/monitoring';
+import type { AccessLogRecord } from '../types';
 
 const monitoring = useMonitoringStore();
 
@@ -8,15 +10,36 @@ const gateFilter = ref('');
 const directionFilter = ref('');
 const decisionFilter = ref('');
 const search = ref('');
+const credentialFilter = ref('');
+const dateFrom = ref('');
+const dateTo = ref('');
+const selectedLog = ref<AccessLogRecord | null>(null);
 
 const currentFilters = () => ({
   gateId: gateFilter.value,
   direction: directionFilter.value,
   decision: decisionFilter.value,
   search: search.value,
+  credentialType: credentialFilter.value,
+  dateFrom: dateFrom.value,
+  dateTo: dateTo.value,
 });
 
-watch([gateFilter, directionFilter, decisionFilter, search], () => {
+async function exportPdf() {
+  try {
+    const blob = await gateApi.exportAccessLogsPdf(currentFilters());
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'gate-access-logs.pdf';
+    link.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    monitoring.error = extractApiError(err, 'PDF export failed.');
+  }
+}
+
+watch([gateFilter, directionFilter, decisionFilter, search, credentialFilter, dateFrom, dateTo], () => {
   void monitoring.refresh(currentFilters());
 });
 
@@ -78,6 +101,14 @@ onUnmounted(() => {
           <option value="GRANTED">GRANTED</option>
           <option value="DENIED">DENIED</option>
         </select>
+        <select v-model="credentialFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]">
+          <option value="">All Credentials</option>
+          <option value="BARCODE">BARCODE</option>
+          <option value="RFID">RFID</option>
+          <option value="QR">QR</option>
+        </select>
+        <input v-model="dateFrom" type="date" aria-label="From date" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" />
+        <input v-model="dateTo" type="date" aria-label="To date" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" />
       </div>
       <button
         type="button"
@@ -85,6 +116,13 @@ onUnmounted(() => {
         @click="void monitoring.exportCsv(monitoring.logs)"
       >
         Export CSV
+      </button>
+      <button
+        type="button"
+        class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[var(--text)] cursor-pointer whitespace-nowrap"
+        @click="exportPdf"
+      >
+        Export PDF
       </button>
     </section>
 
@@ -105,7 +143,7 @@ onUnmounted(() => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in monitoring.logs" :key="row.id" class="border-b border-[var(--border)] last:border-none">
+          <tr v-for="row in monitoring.logs" :key="row.id" class="border-b border-[var(--border)] last:border-none cursor-pointer hover:bg-[var(--surface-2)]" @click="selectedLog = row">
             <td class="px-4 py-3 font-mono-tabular text-xs text-[var(--text-muted)] whitespace-nowrap">{{ row.scannedAt }}</td>
             <td class="px-4 py-3">
               <span class="font-semibold text-[var(--text)]">{{ row.personName }}</span>
@@ -127,5 +165,31 @@ onUnmounted(() => {
         </tbody>
       </table>
     </section>
+
+    <div v-if="selectedLog" class="fixed inset-y-0 right-0 w-full max-w-sm bg-[var(--surface)] border-l border-[var(--border)] shadow-lg z-40 overflow-y-auto">
+      <div class="p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-[var(--text)]">Access Log #{{ selectedLog.id }}</h2>
+          <button type="button" class="text-xs text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer" @click="selectedLog = null">Close</button>
+        </div>
+        <dl class="space-y-2 text-sm">
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Person</dt><dd class="font-semibold text-[var(--text)]">{{ selectedLog.personName }} ({{ selectedLog.displayId }})</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Gate</dt><dd class="text-[var(--text)]">{{ selectedLog.gateName }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Direction</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.direction }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Credential</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.credentialType }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Decision</dt><dd class="font-bold uppercase text-[var(--text)]">{{ selectedLog.decision }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Reason</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.reason }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Face Score</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.faceScore !== null ? selectedLog.faceScore.toFixed(4) : '—' }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Duration</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.durationMs !== null ? `${selectedLog.durationMs}ms` : '—' }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Override</dt><dd class="text-[var(--text)]">{{ selectedLog.isOverride ? 'Yes' : 'No' }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Gate Command</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.gateCommandStatus ?? '—' }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Time</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.scannedAt }}</dd></div>
+        </dl>
+        <div v-if="selectedLog.factors" class="space-y-1">
+          <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Factors</h3>
+          <p v-for="(value, key) in selectedLog.factors" :key="key" class="font-mono-tabular text-xs text-[var(--text)]">{{ key }}: {{ value }}</p>
+        </div>
+      </div>
+    </div>
   </div>
 </template>

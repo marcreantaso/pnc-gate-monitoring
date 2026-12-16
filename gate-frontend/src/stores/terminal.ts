@@ -12,6 +12,7 @@ export const useTerminalStore = defineStore('terminal', () => {
   const credentialType = ref<CredentialType>('BARCODE');
   const credentialValue = ref('');
   const attemptToken = ref('');
+  const livenessRequired = ref(false);
   const scannedPerson = ref<PersonRecord | null>(null);
   const result = ref<VerifyResponse | null>(null);
   const errorMessage = ref('');
@@ -19,6 +20,7 @@ export const useTerminalStore = defineStore('terminal', () => {
 
   function reset() {
     phase.value = 'SCAN';
+    livenessRequired.value = false;
     attemptToken.value = '';
     scannedPerson.value = null;
     result.value = null;
@@ -41,6 +43,7 @@ export const useTerminalStore = defineStore('terminal', () => {
         credentialValue: value,
       });
       attemptToken.value = res.attemptToken;
+      livenessRequired.value = res.livenessRequired;
       scannedPerson.value = res.person;
       phase.value = 'FACE';
     } catch (err) {
@@ -56,7 +59,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     }
   }
 
-  async function verifyFace(embedding: number[]): Promise<boolean> {
+  async function verifyFace(embedding: number[], livenessPassed = false): Promise<boolean> {
     if (!attemptToken.value) return false;
     busy.value = true;
     errorMessage.value = '';
@@ -66,6 +69,7 @@ export const useTerminalStore = defineStore('terminal', () => {
         gateId: gateId.value,
         direction: direction.value,
         embedding,
+        livenessPassed,
       });
       result.value = res;
       if (res.decision === 'RETRY') {
@@ -88,6 +92,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     direction,
     credentialType,
     credentialValue,
+    livenessRequired,
     scannedPerson,
     result,
     errorMessage,

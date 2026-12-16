@@ -19,6 +19,8 @@ enum SecurityEventType: string
     case CredentialReplaced = 'credential.replaced';
     case SettingChanged = 'setting.changed';
     case DataExported = 'data.exported';
+    case AccessGranted = 'access.granted';
+    case AccessDenied = 'access.denied';
     case AccessOverride = 'access.override';
     case FootageViewed = 'footage.viewed';
 }

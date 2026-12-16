@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
+import OverridePanel from '../components/gate/OverridePanel.vue';
 import { useCodeScanner } from '../composables/useCodeScanner';
 import { useFaceApi } from '../composables/useFaceApi';
+import { useLiveness } from '../composables/useLiveness';
+import { gateApi } from '../services/api';
 import { useMonitoringStore } from '../stores/monitoring';
 import { useTerminalStore } from '../stores/terminal';
-import type { CredentialType, Direction } from '../types';
+import type { CredentialType, Direction, PersonRecord } from '../types';
 
 const monitoring = useMonitoringStore();
 const terminal = useTerminalStore();
@@ -24,8 +27,16 @@ const {
   stopCamera,
   captureEmbedding,
 } = useFaceApi(faceVideoRef);
+const {
+  passed: livenessPassed,
+  status: livenessStatus,
+  startBlinkChallenge,
+  stop: stopLiveness,
+} = useLiveness(faceVideoRef);
+const allUsers = ref<PersonRecord[]>([]);
 
 onMounted(async () => {
+  allUsers.value = await gateApi.getUsers().catch(() => []);
   await monitoring.refresh();
   if (monitoring.gates[0]) {
     terminal.gateId = monitoring.gates[0].id;
@@ -39,6 +50,7 @@ watch(
       stopScan();
       void startCamera();
     } else {
+      stopLiveness();
       stopCamera();
     }
   }
@@ -53,7 +65,7 @@ async function startOpticalScan() {
 async function verifyLiveFace() {
   const embedding = await captureEmbedding();
   if (!embedding) return;
-  const committed = await terminal.verifyFace(embedding);
+  const committed = await terminal.verifyFace(embedding, livenessPassed.value);
   if (committed) {
     await monitoring.refresh();
   }
@@ -125,6 +137,15 @@ async function verifyLiveFace() {
       </div>
     </div>
 
+    <OverridePanel
+      v-if="terminal.phase === 'SCAN'"
+      :gates="monitoring.gates"
+      :users="allUsers"
+      :gate-id="terminal.gateId"
+      :direction="terminal.direction"
+      @completed="monitoring.refresh()"
+    />
+
     <div v-else-if="terminal.phase === 'FACE' && terminal.scannedPerson" class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-6 space-y-5">
       <div class="flex items-center justify-between">
         <div>
@@ -139,7 +160,17 @@ async function verifyLiveFace() {
         <div class="space-y-3">
           <p v-if="faceError" class="text-xs font-semibold text-[var(--warning)]">{{ faceError }}</p>
           <p v-if="terminal.errorMessage" class="text-xs font-semibold text-[var(--warning)]">{{ terminal.errorMessage }}</p>
-          <button type="button" :disabled="terminal.busy || !cameraActive" class="w-full rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] py-2.5 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50" @click="verifyLiveFace">
+          <button
+            v-if="terminal.livenessRequired"
+            type="button"
+            :disabled="terminal.busy || !cameraActive || livenessPassed"
+            class="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-2)] py-2.5 text-xs font-bold uppercase text-[var(--text)] cursor-pointer disabled:opacity-50"
+            @click="startBlinkChallenge"
+          >
+            {{ livenessPassed ? 'Liveness Passed' : 'Start Liveness Check' }}
+          </button>
+          <p v-if="terminal.livenessRequired && livenessStatus" class="text-xs text-[var(--text-muted)]">{{ livenessStatus }}</p>
+          <button type="button" :disabled="terminal.busy || !cameraActive || (terminal.livenessRequired && !livenessPassed)" class="w-full rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] py-2.5 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50" @click="verifyLiveFace">
             Verify Face
           </button>
         </div>

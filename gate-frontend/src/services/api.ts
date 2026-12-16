@@ -72,10 +72,16 @@ export const gateApi = {
     decision?: string;
     search?: string;
     userId?: number;
+    credentialType?: string;
+    dateFrom?: string;
+    dateTo?: string;
   }): Promise<MonitoringSummary> {
     const { data } = await http.get<MonitoringSummary>('/api/monitoring', {
       params: {
         user_id: params?.userId || undefined,
+        credential_type: params?.credentialType || undefined,
+        date_from: params?.dateFrom || undefined,
+        date_to: params?.dateTo || undefined,
         gate_id: params?.gateId || undefined,
         direction: params?.direction || undefined,
         decision: params?.decision || undefined,
@@ -238,12 +244,57 @@ export const gateApi = {
     gateId: number;
     direction: Direction;
     embedding: number[];
+    livenessPassed?: boolean;
   }): Promise<VerifyResponse> {
     const { data } = await http.post<VerifyResponse>('/api/gate/verify', {
       attempt_token: payload.attemptToken,
       gate_id: payload.gateId,
       direction: payload.direction,
       embedding: payload.embedding,
+      liveness_passed: payload.livenessPassed ?? false,
+    });
+    return data;
+  },
+
+  async overrideGate(payload: {
+    gateId: number;
+    direction: Direction;
+    userId: number;
+    reason: string;
+    approverId: number;
+    approverPassword: string;
+  }): Promise<VerifyResponse> {
+    const { data } = await http.post<VerifyResponse>('/api/gate/override', {
+      gate_id: payload.gateId,
+      direction: payload.direction,
+      user_id: payload.userId,
+      reason: payload.reason,
+      approver_id: payload.approverId,
+      approver_password: payload.approverPassword,
+    });
+    return data;
+  },
+
+  async exportAccessLogsPdf(params?: {
+    gateId?: string;
+    direction?: string;
+    decision?: string;
+    search?: string;
+    credentialType?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }): Promise<Blob> {
+    const { data } = await http.get('/api/access-logs/export.pdf', {
+      responseType: 'blob',
+      params: {
+        gate_id: params?.gateId || undefined,
+        direction: params?.direction || undefined,
+        decision: params?.decision || undefined,
+        search: params?.search || undefined,
+        credential_type: params?.credentialType || undefined,
+        date_from: params?.dateFrom || undefined,
+        date_to: params?.dateTo || undefined,
+      },
     });
     return data;
   },
