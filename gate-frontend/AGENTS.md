@@ -29,6 +29,7 @@ Run steps and access decision order: [README.md](README.md). Current task state:
 - `filter: invert`, `mix-blend-mode`, hard-coded colours, or a coloured plate/badge behind a logo.
 - Resizing, recolouring, or redrawing the seal or wordmark text.
 - Committing to `main`; staging files outside the task scope.
+- Never commit vendor, node_modules, or .env, and check the staged file count before every commit.
 
 ## Verify before done
 
