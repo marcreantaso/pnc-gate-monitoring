@@ -6,12 +6,27 @@ import type { AccessLogRecord, CredentialType, PersonRecord, StaffRole, UserStat
 export const useEnrollmentStore = defineStore('enrollment', () => {
   const users = ref<PersonRecord[]>([]);
   const history = ref<AccessLogRecord[]>([]);
+  const loading = ref(false);
+  const page = ref(1);
+  const lastPage = ref(1);
+  const total = ref(0);
   const busy = ref(false);
   const error = ref('');
 
-  async function fetchUsers() {
+  async function fetchUsers(targetPage = 1) {
+    loading.value = true;
     error.value = '';
-    users.value = await gateApi.getUsers();
+    try {
+      const result = await gateApi.getUsers({ page: targetPage });
+      users.value = result.users;
+      page.value = result.meta.currentPage;
+      lastPage.value = result.meta.lastPage;
+      total.value = result.meta.total;
+    } catch (err) {
+      error.value = extractApiError(err, 'Failed to load people.');
+    } finally {
+      loading.value = false;
+    }
   }
 
   async function createUser(payload: {
@@ -108,11 +123,11 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
   async function loadHistory(userId: number) {
     try {
       const summary = await gateApi.getMonitoring({ userId });
-      history.value = summary.logs;
+      history.value = summary.logs.data;
     } catch (err) {
       error.value = extractApiError(err, 'Unable to load access history.');
     }
   }
 
-  return { users, history, busy, error, fetchUsers, createUser, issueCredential, toggleCredential, enrollFace, toggleStatus, revokeCredential, replaceCredential, loadHistory };
+  return { users, history, loading, page, lastPage, total, busy, error, fetchUsers, createUser, issueCredential, toggleCredential, enrollFace, toggleStatus, revokeCredential, replaceCredential, loadHistory };
 });

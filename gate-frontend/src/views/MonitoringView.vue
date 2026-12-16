@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { extractApiError, gateApi } from '../services/api';
 import { useMonitoringStore } from '../stores/monitoring';
 import type { AccessLogRecord } from '../types';
+import { formatDateTime } from '../utils/datetime';
 
 const monitoring = useMonitoringStore();
 
@@ -40,7 +41,7 @@ async function exportPdf() {
 }
 
 watch([gateFilter, directionFilter, decisionFilter, search, credentialFilter, dateFrom, dateTo], () => {
-  void monitoring.refresh(currentFilters());
+  void monitoring.refresh(currentFilters(), 1);
 });
 
 onMounted(async () => {
@@ -87,28 +88,28 @@ onUnmounted(() => {
           placeholder="Search ID or name"
           class="flex-1 min-w-[180px] rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
         />
-        <select v-model="gateFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]">
+        <select v-model="gateFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]">
           <option value="">All Gates</option>
           <option v-for="g in monitoring.gates" :key="g.id" :value="String(g.id)">{{ g.name }}</option>
         </select>
-        <select v-model="directionFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]">
+        <select v-model="directionFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]">
           <option value="">All Directions</option>
           <option value="IN">IN</option>
           <option value="OUT">OUT</option>
         </select>
-        <select v-model="decisionFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]">
+        <select v-model="decisionFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]">
           <option value="">All Decisions</option>
           <option value="GRANTED">GRANTED</option>
           <option value="DENIED">DENIED</option>
         </select>
-        <select v-model="credentialFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]">
+        <select v-model="credentialFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]">
           <option value="">All Credentials</option>
           <option value="BARCODE">BARCODE</option>
           <option value="RFID">RFID</option>
           <option value="QR">QR</option>
         </select>
-        <input v-model="dateFrom" type="date" aria-label="From date" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" />
-        <input v-model="dateTo" type="date" aria-label="To date" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" />
+        <input v-model="dateFrom" type="date" aria-label="From date" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
+        <input v-model="dateTo" type="date" aria-label="To date" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
       </div>
       <button
         type="button"
@@ -127,6 +128,7 @@ onUnmounted(() => {
     </section>
 
     <p v-if="monitoring.error" class="text-xs font-semibold text-[var(--danger)]">{{ monitoring.error }}</p>
+    <p v-else-if="monitoring.loading" class="text-xs text-[var(--text-muted)]">Loading…</p>
 
     <section class="overflow-x-auto rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)]">
       <table class="w-full text-left text-sm border-collapse">
@@ -143,8 +145,11 @@ onUnmounted(() => {
           </tr>
         </thead>
         <tbody>
+          <tr v-if="!monitoring.loading && !monitoring.logs.length">
+            <td colspan="8" class="px-4 py-6 text-center text-sm text-[var(--text-muted)]">No access logs.</td>
+          </tr>
           <tr v-for="row in monitoring.logs" :key="row.id" class="border-b border-[var(--border)] last:border-none cursor-pointer hover:bg-[var(--surface-2)]" @click="selectedLog = row">
-            <td class="px-4 py-3 font-mono-tabular text-xs text-[var(--text-muted)] whitespace-nowrap">{{ row.scannedAt }}</td>
+            <td class="px-4 py-3 font-mono-tabular text-xs text-[var(--text-muted)] whitespace-nowrap">{{ formatDateTime(row.scannedAt) }}</td>
             <td class="px-4 py-3">
               <span class="font-semibold text-[var(--text)]">{{ row.personName }}</span>
               <span class="ml-1.5 font-mono-tabular text-xs text-[var(--text-muted)]">{{ row.displayId }}</span>
@@ -164,6 +169,13 @@ onUnmounted(() => {
           </tr>
         </tbody>
       </table>
+      <div class="flex items-center justify-between px-4 py-3 border-t border-[var(--border)] text-xs">
+        <span class="text-[var(--text-muted)]">Page {{ monitoring.page }} of {{ monitoring.lastPage }} · {{ monitoring.total }} logs</span>
+        <span class="flex gap-2">
+          <button type="button" :disabled="monitoring.page <= 1 || monitoring.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="monitoring.refresh(currentFilters(), monitoring.page - 1)">Previous</button>
+          <button type="button" :disabled="monitoring.page >= monitoring.lastPage || monitoring.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="monitoring.refresh(currentFilters(), monitoring.page + 1)">Next</button>
+        </span>
+      </div>
     </section>
 
     <div v-if="selectedLog" class="fixed inset-y-0 right-0 w-full max-w-sm bg-[var(--surface)] border-l border-[var(--border)] shadow-lg z-40 overflow-y-auto">
@@ -183,7 +195,7 @@ onUnmounted(() => {
           <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Duration</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.durationMs !== null ? `${selectedLog.durationMs}ms` : '—' }}</dd></div>
           <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Override</dt><dd class="text-[var(--text)]">{{ selectedLog.isOverride ? 'Yes' : 'No' }}</dd></div>
           <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Gate Command</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.gateCommandStatus ?? '—' }}</dd></div>
-          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Time</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.scannedAt }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Time</dt><dd class="font-mono-tabular text-[var(--text)]">{{ formatDateTime(selectedLog.scannedAt) }}</dd></div>
         </dl>
         <div v-if="selectedLog.factors" class="space-y-1">
           <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Factors</h3>

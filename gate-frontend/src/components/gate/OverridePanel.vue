@@ -59,16 +59,16 @@ async function submit() {
     </button>
     <form v-if="open" class="space-y-3" @submit.prevent="submit">
       <p class="text-xs text-[var(--text-muted)]">Gate: {{ gates.find((g) => g.id === gateId)?.name ?? gateId }} · Direction: {{ direction }}</p>
-      <select v-model.number="subjectId" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" required>
+      <select v-model.number="subjectId" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" required>
         <option :value="0">Select person</option>
         <option v-for="u in users" :key="u.id" :value="u.id">{{ u.fullName }} ({{ u.displayId }})</option>
       </select>
-      <input v-model="reason" placeholder="Reason (required)" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" required />
-      <select v-model.number="approverId" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" required>
+      <input v-model="reason" placeholder="Reason (required)" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" required />
+      <select v-model.number="approverId" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" required>
         <option :value="0">Select approver (different admin)</option>
         <option v-for="u in approvers" :key="u.id" :value="u.id">{{ u.fullName }} ({{ u.displayId }})</option>
       </select>
-      <input v-model="approverPassword" type="password" placeholder="Approver password" autocomplete="current-password" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" required />
+      <input v-model="approverPassword" type="password" placeholder="Approver password" autocomplete="current-password" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" required />
       <p v-if="error" class="text-xs font-semibold text-[var(--danger)]">{{ error }}</p>
       <p v-if="done" class="text-xs font-semibold text-[var(--success)]">Override granted and logged.</p>
       <button type="submit" :disabled="busy" class="rounded-lg bg-[var(--warning)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50">

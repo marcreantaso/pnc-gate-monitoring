@@ -26,8 +26,18 @@ class EnrollmentController extends Controller
     public function index(): JsonResponse
     {
         $this->authorize('viewAny', User::class);
-        $users = User::with(['credentials', 'faceProfile', 'presence'])->latest('id')->get();
-        return response()->json(['data' => UserResource::collection($users)]);
+        $perPage = min(max((int) request()->query('per_page', 25), 1), 100);
+        $users = User::with(['credentials', 'faceProfile', 'presence'])->latest('id')->paginate($perPage);
+
+        return response()->json([
+            'data' => UserResource::collection($users),
+            'meta' => [
+                'current_page' => $users->currentPage(),
+                'last_page' => $users->lastPage(),
+                'per_page' => $users->perPage(),
+                'total' => $users->total(),
+            ],
+        ]);
     }
 
     public function storeUser(StoreUserRequest $request, SecurityLogService $audit): JsonResponse

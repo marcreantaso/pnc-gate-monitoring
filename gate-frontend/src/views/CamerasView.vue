@@ -5,6 +5,7 @@ import { extractApiError, gateApi } from '../services/api';
 import { subscribeCameraEvents } from '../services/realtime';
 import { useGatesStore } from '../stores/gates';
 import type { CameraEventRecord, CameraRecord } from '../types';
+import { formatDateTime } from '../utils/datetime';
 
 const gatesStore = useGatesStore();
 const cameras = ref<CameraRecord[]>([]);
@@ -27,6 +28,7 @@ const lineY1 = ref('0.5');
 const lineX2 = ref('1');
 const lineY2 = ref('0.5');
 const editingId = ref<number | null>(null);
+const busy = ref(false);
 const snapshotUrls = ref<Record<number, string>>({});
 
 const visibleCameras = computed(() => cameras.value.slice(0, gridSize.value));
@@ -79,6 +81,7 @@ function startEdit(camera: CameraRecord) {
 }
 
 async function submit() {
+  busy.value = true;
   error.value = '';
   const payload = {
     name: name.value.trim(),
@@ -101,6 +104,8 @@ async function submit() {
     await refresh();
   } catch (err) {
     error.value = extractApiError(err, 'Failed to save camera.');
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -164,23 +169,23 @@ onUnmounted(() => {
 
     <form class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3 max-w-xl" @submit.prevent="submit">
       <h2 class="text-sm font-bold text-[var(--brand-300)]">{{ editingId ? 'Edit Camera' : 'Add Camera' }}</h2>
-      <input v-model="name" placeholder="Name" required class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" />
-      <select v-model.number="gateId" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]">
+      <input v-model="name" placeholder="Name" required class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
+      <select v-model.number="gateId" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]">
         <option :value="null">No gate</option>
         <option v-for="g in gatesStore.gates" :key="g.id" :value="g.id">{{ g.name }}</option>
       </select>
-      <input v-model="rtspUrl" type="password" :placeholder="editingId ? 'RTSP URL (leave blank to keep)' : 'RTSP URL'" autocomplete="off" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)]" />
-      <input v-model="streamKey" placeholder="Gateway stream key" required class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)]" />
+      <input v-model="rtspUrl" type="password" :placeholder="editingId ? 'RTSP URL (leave blank to keep)' : 'RTSP URL'" autocomplete="off" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
+      <input v-model="streamKey" placeholder="Gateway stream key" required class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
       <div class="grid grid-cols-4 gap-2">
-        <input v-model="lineX1" placeholder="Line X1" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" />
-        <input v-model="lineY1" placeholder="Line Y1" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" />
-        <input v-model="lineX2" placeholder="Line X2" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" />
-        <input v-model="lineY2" placeholder="Line Y2" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" />
+        <input v-model="lineX1" placeholder="Line X1" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
+        <input v-model="lineY1" placeholder="Line Y1" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
+        <input v-model="lineX2" placeholder="Line X2" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
+        <input v-model="lineY2" placeholder="Line Y2" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
       </div>
       <label class="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer">
         <input v-model="enabled" type="checkbox" class="accent-[var(--brand-500)]" /> Enabled
       </label>
-      <button type="submit" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer">
+      <button type="submit" :disabled="busy" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50">
         {{ editingId ? 'Save Camera' : 'Add Camera' }}
       </button>
     </form>
@@ -189,7 +194,7 @@ onUnmounted(() => {
       <h2 class="text-sm font-bold text-[var(--text)]">Event Timeline</h2>
       <p v-if="!events.length" class="text-xs text-[var(--text-muted)]">No camera events.</p>
       <div v-for="event in events" :key="event.id" class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">
-        <span class="font-mono-tabular">{{ event.eventAt }} · {{ event.cameraName }} · track {{ event.trackId }} · {{ event.direction }}</span>
+        <span class="font-mono-tabular">{{ formatDateTime(event.eventAt) }} · {{ event.cameraName }} · track {{ event.trackId }} · {{ event.direction }}</span>
         <button v-if="event.hasSnapshot && !snapshotUrls[event.id]" type="button" class="font-bold text-[var(--brand-300)] cursor-pointer" @click="loadSnapshot(event)">View snapshot</button>
         <img v-else-if="snapshotUrls[event.id]" :src="snapshotUrls[event.id]" alt="Camera snapshot" class="w-full rounded-[var(--radius-input)] border border-[var(--border)]" />
       </div>

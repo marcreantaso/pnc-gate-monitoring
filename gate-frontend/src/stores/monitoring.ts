@@ -9,6 +9,10 @@ export const useMonitoringStore = defineStore('monitoring', () => {
   const exitsToday = ref(0);
   const gates = ref<GateRecord[]>([]);
   const logs = ref<AccessLogRecord[]>([]);
+  const loading = ref(false);
+  const page = ref(1);
+  const lastPage = ref(1);
+  const total = ref(0);
   const error = ref('');
 
   let pollTimer: number | undefined;
@@ -21,17 +25,23 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     credentialType?: string;
     dateFrom?: string;
     dateTo?: string;
-  }) {
+  }, targetPage?: number) {
+    loading.value = true;
     try {
-      const summary = await gateApi.getMonitoring(filters);
+      const summary = await gateApi.getMonitoring({ ...filters, page: targetPage ?? page.value });
       insideCount.value = summary.insideCount;
       entriesToday.value = summary.entriesToday;
       exitsToday.value = summary.exitsToday;
       gates.value = summary.gates;
-      logs.value = summary.logs;
+      logs.value = summary.logs.data;
+      page.value = summary.logs.currentPage;
+      lastPage.value = summary.logs.lastPage;
+      total.value = summary.logs.total;
       error.value = '';
     } catch (err) {
       error.value = extractApiError(err, 'Failed to load monitoring data.');
+    } finally {
+      loading.value = false;
     }
   }
 
@@ -90,5 +100,5 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     URL.revokeObjectURL(url);
   }
 
-  return { insideCount, entriesToday, exitsToday, gates, logs, error, refresh, startPolling, stopPolling, exportCsv };
+  return { insideCount, entriesToday, exitsToday, gates, logs, loading, page, lastPage, total, error, refresh, startPolling, stopPolling, exportCsv };
 });

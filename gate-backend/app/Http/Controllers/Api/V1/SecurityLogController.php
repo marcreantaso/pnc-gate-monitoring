@@ -17,14 +17,22 @@ class SecurityLogController extends Controller
     {
         $this->authorize('viewAny', SecurityLog::class);
 
+        $perPage = min(max((int) $request->query('per_page', 25), 1), 100);
         $logs = SecurityLog::query()
             ->with('actor')
             ->when($request->filled('event_type'), fn ($q) => $q->where('event_type', $request->string('event_type')))
             ->latest('id')
-            ->limit(100)
-            ->get();
+            ->paginate($perPage);
 
-        return response()->json(['data' => SecurityLogResource::collection($logs)]);
+        return response()->json([
+            'data' => SecurityLogResource::collection($logs),
+            'meta' => [
+                'current_page' => $logs->currentPage(),
+                'last_page' => $logs->lastPage(),
+                'per_page' => $logs->perPage(),
+                'total' => $logs->total(),
+            ],
+        ]);
     }
 
     public function storeExport(LogExportRequest $request, SecurityLogService $audit): JsonResponse

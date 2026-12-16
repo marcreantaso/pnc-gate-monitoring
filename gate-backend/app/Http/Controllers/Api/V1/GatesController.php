@@ -9,6 +9,7 @@ use App\Http\Requests\ControllerSettingsRequest;
 use App\Http\Requests\EmergencyReleaseRequest;
 use App\Http\Requests\HeartbeatRequest;
 use App\Http\Requests\MaintenanceRequest;
+use App\Http\Requests\StoreGateRequest;
 use App\Http\Resources\GateResource;
 use App\Models\Gate;
 use App\Models\GateEmergencyRelease;
@@ -27,6 +28,19 @@ class GatesController extends Controller
         $this->authorize('viewAny', Gate::class);
 
         return response()->json(['data' => GateResource::collection(Gate::orderBy('id')->get())]);
+    }
+
+    public function store(StoreGateRequest $request): JsonResponse
+    {
+        $this->authorize('create', Gate::class);
+        $gate = Gate::create([
+            'name' => $request->string('name')->toString(),
+            'location' => $request->string('location')->toString(),
+            'driver' => 'real',
+            'online' => false,
+        ]);
+
+        return response()->json(['data' => new GateResource($gate)], 201);
     }
 
     public function updateControllerSettings(ControllerSettingsRequest $request, Gate $gate): JsonResponse
@@ -118,7 +132,6 @@ class GatesController extends Controller
                 'acknowledged' => $ack,
                 'driver' => $controller->name(),
                 'alertId' => $alert->id,
-                'simulated' => $controller->name() === 'simulated',
             ],
         ], $ack ? 200 : 503);
     }

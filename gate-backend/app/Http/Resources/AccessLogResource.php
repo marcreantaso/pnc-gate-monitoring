@@ -26,7 +26,7 @@ class AccessLogResource extends JsonResource
             'gateCommandStatus' => $this->gate_command_status,
             'decision' => $this->decision->value,
             'reason' => $this->reason,
-            'scannedAt' => $this->scanned_at->format('h:i:s A'),
+            'scannedAt' => $this->scanned_at?->toJSON(),
         ];
     }
 }

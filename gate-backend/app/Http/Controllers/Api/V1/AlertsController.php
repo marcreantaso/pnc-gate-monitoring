@@ -18,15 +18,23 @@ class AlertsController extends Controller
     {
         $this->authorize('viewAny', Alert::class);
 
+        $perPage = min(max((int) $request->query('per_page', 25), 1), 100);
         $alerts = Alert::query()
             ->with('gate')
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->string('status')))
             ->when($request->filled('severity'), fn ($q) => $q->where('severity', $request->string('severity')))
             ->latest('id')
-            ->limit(100)
-            ->get();
+            ->paginate($perPage);
 
-        return response()->json(['data' => AlertResource::collection($alerts)]);
+        return response()->json([
+            'data' => AlertResource::collection($alerts),
+            'meta' => [
+                'current_page' => $alerts->currentPage(),
+                'last_page' => $alerts->lastPage(),
+                'per_page' => $alerts->perPage(),
+                'total' => $alerts->total(),
+            ],
+        ]);
     }
 
     public function acknowledge(Request $request, Alert $alert, SecurityLogService $audit): JsonResponse

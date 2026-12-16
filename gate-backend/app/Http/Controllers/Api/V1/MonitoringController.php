@@ -23,7 +23,8 @@ class MonitoringController extends Controller
     {
         $this->authorize('viewAny', AccessLog::class);
         $today = today();
-        $logsQuery = $this->filteredLogs($request)->latest('scanned_at')->limit(100);
+        $perPage = min(max((int) $request->query('per_page', 25), 1), 100);
+        $logsPage = $this->filteredLogs($request)->latest('scanned_at')->paginate($perPage);
 
         return response()->json([
             'insideCount' => Presence::where('is_inside', true)->count(),
@@ -36,7 +37,13 @@ class MonitoringController extends Controller
                 ->where('decision', AccessDecision::Granted)
                 ->count(),
             'gates' => GateResource::collection(Gate::orderBy('id')->get()),
-            'logs' => AccessLogResource::collection($logsQuery->get()),
+            'logs' => [
+                'data' => AccessLogResource::collection($logsPage),
+                'currentPage' => $logsPage->currentPage(),
+                'lastPage' => $logsPage->lastPage(),
+                'perPage' => $logsPage->perPage(),
+                'total' => $logsPage->total(),
+            ],
         ]);
     }
 

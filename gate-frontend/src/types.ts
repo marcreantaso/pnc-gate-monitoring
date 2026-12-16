@@ -101,12 +101,25 @@ export interface AccessLogRecord {
   scannedAt: string;
 }
 
+export interface PaginationMeta {
+  currentPage: number;
+  lastPage: number;
+  perPage: number;
+  total: number;
+}
+
 export interface MonitoringSummary {
   insideCount: number;
   entriesToday: number;
   exitsToday: number;
   gates: GateRecord[];
-  logs: AccessLogRecord[];
+  logs: {
+    data: AccessLogRecord[];
+    currentPage: number;
+    lastPage: number;
+    perPage: number;
+    total: number;
+  };
 }
 
 export interface ScanResponse {

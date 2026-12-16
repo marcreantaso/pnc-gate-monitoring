@@ -277,7 +277,11 @@ class AccessDecisionService
 
         DB::afterCommit(function () use ($log, $direction, $decision) {
             if ($decision === AccessDecision::Granted) {
-                SendGateCommand::dispatch($log->gate_id, $log->id, $direction->value);
+                try {
+                    SendGateCommand::dispatch($log->gate_id, $log->id, $direction->value);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
             }
             AccessDecided::dispatch($log);
         });

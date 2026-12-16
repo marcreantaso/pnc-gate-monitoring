@@ -39,7 +39,7 @@ class CameraService
             'streamUrl' => $gateway !== ''
                 ? $gateway.'/'.$camera->gateway_stream_key.'/index.m3u8?token='.$token
                 : null,
-            'simulated' => $gateway === '',
+            'connected' => $gateway !== '',
             'expiresAt' => $expires->toJSON(),
         ];
     }

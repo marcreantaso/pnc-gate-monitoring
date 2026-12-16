@@ -7,17 +7,24 @@ import type { AlertRecord } from '../types';
 export const useAlertsStore = defineStore('alerts', () => {
   const items = ref<AlertRecord[]>([]);
   const openCount = ref(0);
+  const page = ref(1);
+  const lastPage = ref(1);
+  const total = ref(0);
   const loading = ref(false);
   const error = ref('');
   let pollTimer: number | undefined;
 
-  async function load(params?: { status?: string; severity?: string }) {
+  async function load(params?: { status?: string; severity?: string; page?: number }) {
     loading.value = true;
     error.value = '';
     try {
-      items.value = await gateApi.getAlerts(params);
+      const result = await gateApi.getAlerts(params);
+      items.value = result.items;
+      page.value = result.meta.currentPage;
+      lastPage.value = result.meta.lastPage;
+      total.value = result.meta.total;
       if (!params?.status || params.status === 'open') {
-        openCount.value = items.value.filter((a) => a.status === 'open').length;
+        openCount.value = result.meta.total;
       }
     } catch (err) {
       error.value = extractApiError(err, 'Failed to load alerts.');
@@ -29,7 +36,7 @@ export const useAlertsStore = defineStore('alerts', () => {
   async function refreshOpenCount() {
     try {
       const open = await gateApi.getAlerts({ status: 'open' });
-      openCount.value = open.length;
+      openCount.value = open.meta.total;
     } catch {
       // Bell is best-effort when realtime/polling is unavailable.
     }
@@ -68,5 +75,5 @@ export const useAlertsStore = defineStore('alerts', () => {
     }
   }
 
-  return { items, openCount, loading, error, load, acknowledge, resolve, startLiveUpdates, stopPolling, refreshOpenCount };
+  return { items, openCount, page, lastPage, total, loading, error, load, acknowledge, resolve, startLiveUpdates, stopPolling, refreshOpenCount };
 });

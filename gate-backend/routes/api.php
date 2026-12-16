@@ -34,6 +34,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/reports/export.pdf', [ReportsController::class, 'exportPdf']);
     Route::get('/access-logs/export.pdf', [MonitoringController::class, 'exportPdf']);
     Route::get('/gates', [GatesController::class, 'index']);
+    Route::post('/gates', [GatesController::class, 'store']);
     Route::put('/gates/{gate}/controller-settings', [GatesController::class, 'updateControllerSettings']);
     Route::put('/gates/{gate}/maintenance', [GatesController::class, 'updateMaintenance']);
     Route::get('/gates/{gate}/heartbeats', [GatesController::class, 'heartbeats']);

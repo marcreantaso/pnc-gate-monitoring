@@ -4,6 +4,7 @@ import StudentCsvTools from '../components/people/StudentCsvTools.vue';
 import { useFaceApi } from '../composables/useFaceApi';
 import { useEnrollmentStore } from '../stores/enrollment';
 import type { CredentialType } from '../types';
+import { formatDateTime } from '../utils/datetime';
 
 const enrollment = useEnrollmentStore();
 const selectedId = ref<number>(0);
@@ -88,15 +89,15 @@ async function captureFace() {
       <form class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3" @submit.prevent="addPerson">
         <h2 class="text-sm font-bold text-[var(--brand-300)]">Add Person</h2>
         <div class="grid grid-cols-2 gap-2">
-          <input v-model="displayId" placeholder="ID Number" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular" required />
-          <input v-model="department" placeholder="Department" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" required />
+          <input v-model="displayId" placeholder="ID Number" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular focus:border-[var(--brand-500)]" required />
+          <input v-model="department" placeholder="Department" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" required />
         </div>
-        <input v-model="fullName" placeholder="Full Name" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" required />
-        <input v-model="email" type="email" placeholder="Email" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" required />
+        <input v-model="fullName" placeholder="Full Name" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" required />
+        <input v-model="email" type="email" placeholder="Email" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" required />
         <div class="grid grid-cols-3 gap-2">
-          <input v-model="program" placeholder="Program" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" />
-          <input v-model="yearLevel" placeholder="Year" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" />
-          <input v-model="section" placeholder="Section" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm" />
+          <input v-model="program" placeholder="Program" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
+          <input v-model="yearLevel" placeholder="Year" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
+          <input v-model="section" placeholder="Section" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
         </div>
         <button type="submit" :disabled="enrollment.busy" class="w-full rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50">
           Enroll Person
@@ -106,6 +107,8 @@ async function captureFace() {
       <StudentCsvTools @imported="enrollment.fetchUsers" />
 
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+        <p v-if="enrollment.loading" class="px-4 py-3 text-xs text-[var(--text-muted)]">Loading…</p>
+        <p v-else-if="!enrollment.users.length" class="px-4 py-3 text-xs text-[var(--text-muted)]">No people yet.</p>
         <button
           v-for="u in enrollment.users"
           :key="u.id"
@@ -119,6 +122,13 @@ async function captureFace() {
           </div>
           <span :class="['text-xs font-bold uppercase', u.status === 'active' ? 'text-[var(--success)]' : 'text-[var(--danger)]']">{{ u.status }}</span>
         </button>
+        <div class="flex items-center justify-between px-4 py-2 border-t border-[var(--border)] text-xs">
+          <span class="text-[var(--text-muted)]">Page {{ enrollment.page }} of {{ enrollment.lastPage }} · {{ enrollment.total }}</span>
+          <span class="flex gap-2">
+            <button type="button" :disabled="enrollment.page <= 1 || enrollment.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="enrollment.fetchUsers(enrollment.page - 1)">Previous</button>
+            <button type="button" :disabled="enrollment.page >= enrollment.lastPage || enrollment.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="enrollment.fetchUsers(enrollment.page + 1)">Next</button>
+          </span>
+        </div>
       </div>
     </section>
 
@@ -173,12 +183,12 @@ async function captureFace() {
           </span>
         </div>
         <form class="flex gap-2" @submit.prevent="assignCredential">
-          <select v-model="credType" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">
+          <select v-model="credType" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs focus:border-[var(--brand-500)]">
             <option value="BARCODE">BARCODE</option>
             <option value="RFID">RFID</option>
             <option value="QR">QR</option>
           </select>
-          <input v-model="credValue" :placeholder="credType === 'QR' ? 'QR code (generated)' : 'Credential code'" :required="credType !== 'QR'" class="flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-mono-tabular" />
+          <input v-model="credValue" :placeholder="credType === 'QR' ? 'QR code (generated)' : 'Credential code'" :required="credType !== 'QR'" class="flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-mono-tabular focus:border-[var(--brand-500)]" />
           <button type="submit" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer">Assign</button>
         </form>
       </div>
@@ -210,7 +220,7 @@ async function captureFace() {
         <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Access History</h3>
         <p v-if="!enrollment.history.length" class="text-xs text-[var(--text-muted)]">No access logs for this person.</p>
         <div v-for="log in enrollment.history" :key="log.id" class="flex items-center justify-between rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">
-          <span class="font-mono-tabular">{{ log.scannedAt }} · {{ log.gateName }} · {{ log.direction }} · {{ log.credentialType }}</span>
+          <span class="font-mono-tabular">{{ formatDateTime(log.scannedAt) }} · {{ log.gateName }} · {{ log.direction }} · {{ log.credentialType }}</span>
           <span :class="['font-bold uppercase', log.decision === 'GRANTED' ? 'text-[var(--success)]' : 'text-[var(--danger)]']">
             {{ log.decision }} · {{ log.reason }}
           </span>

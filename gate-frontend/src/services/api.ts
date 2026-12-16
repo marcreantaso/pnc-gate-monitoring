@@ -15,6 +15,7 @@ import type {
   DashboardSummary,
   GateFactorRecord,
   GateUtilization,
+  PaginationMeta,
   PopulationBucket,
   GateRecord,
   HeartbeatRecord,
@@ -88,6 +89,8 @@ export const gateApi = {
     credentialType?: string;
     dateFrom?: string;
     dateTo?: string;
+    page?: number;
+    perPage?: number;
   }): Promise<MonitoringSummary> {
     const { data } = await http.get<MonitoringSummary>('/api/monitoring', {
       params: {
@@ -99,14 +102,26 @@ export const gateApi = {
         direction: params?.direction || undefined,
         decision: params?.decision || undefined,
         search: params?.search || undefined,
+        page: params?.page || undefined,
+        per_page: params?.perPage || undefined,
       },
     });
     return data;
   },
 
-  async getUsers(): Promise<PersonRecord[]> {
-    const { data } = await http.get<{ data: PersonRecord[] }>('/api/users');
-    return data.data;
+  async getUsers(params?: { page?: number; perPage?: number }): Promise<{ users: PersonRecord[]; meta: PaginationMeta }> {
+    const { data } = await http.get<{ data: PersonRecord[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>('/api/users', {
+      params: { page: params?.page || undefined, per_page: params?.perPage || undefined },
+    });
+    return {
+      users: data.data,
+      meta: {
+        currentPage: data.meta.current_page,
+        lastPage: data.meta.last_page,
+        perPage: data.meta.per_page,
+        total: data.meta.total,
+      },
+    };
   },
 
   async createUser(payload: {
@@ -243,15 +258,6 @@ export const gateApi = {
     return data.data;
   },
 
-  async recordHeartbeat(gateId: number, deviceType: string): Promise<void> {
-    await http.post(`/api/gates/${gateId}/heartbeats`, {
-      device_type: deviceType,
-      device_key: `${deviceType}-1`,
-      status: 'online',
-      details: { simulated: true },
-    });
-  },
-
   async emergencyRelease(gateId: number, password: string, reason: string): Promise<Record<string, unknown>> {
     const { data } = await http.post<{ data: Record<string, unknown> }>(`/api/gates/${gateId}/emergency-release`, { password, reason });
     return data.data;
@@ -352,8 +358,13 @@ export const gateApi = {
     await http.delete(`/api/cameras/${id}`);
   },
 
-  async getCameraViewToken(id: number): Promise<{ streamUrl: string | null; simulated: boolean }> {
-    const { data } = await http.post<{ data: { streamUrl: string | null; simulated: boolean } }>(`/api/cameras/${id}/view-token`);
+  async getCameraViewToken(id: number): Promise<{ streamUrl: string | null; connected: boolean }> {
+    const { data } = await http.post<{ data: { streamUrl: string | null; connected: boolean } }>(`/api/cameras/${id}/view-token`);
+    return data.data;
+  },
+
+  async createGate(payload: { name: string; location: string }): Promise<GateRecord> {
+    const { data } = await http.post<{ data: GateRecord }>('/api/gates', payload);
     return data.data;
   },
 
@@ -412,11 +423,23 @@ export const gateApi = {
     };
   },
 
-  async getAlerts(params?: { status?: string; severity?: string }): Promise<AlertRecord[]> {
-    const { data } = await http.get<{ data: AlertRecord[] }>('/api/alerts', {
-      params: { status: params?.status || undefined, severity: params?.severity || undefined },
+  async getAlerts(params?: { status?: string; severity?: string; page?: number }): Promise<{ items: AlertRecord[]; meta: PaginationMeta }> {
+    const { data } = await http.get<{ data: AlertRecord[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>('/api/alerts', {
+      params: {
+        status: params?.status || undefined,
+        severity: params?.severity || undefined,
+        page: params?.page || undefined,
+      },
     });
-    return data.data;
+    return {
+      items: data.data,
+      meta: {
+        currentPage: data.meta.current_page,
+        lastPage: data.meta.last_page,
+        perPage: data.meta.per_page,
+        total: data.meta.total,
+      },
+    };
   },
 
   async acknowledgeAlert(id: number): Promise<AlertRecord> {

@@ -91,7 +91,7 @@ onMounted(load);
     <p v-else-if="saved" class="text-xs font-semibold text-[var(--success)]">Factors saved.</p>
 
     <form class="space-y-2" @submit.prevent="saveFactor">
-      <select v-model="userType" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]" @change="load">
+      <select v-model="userType" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" @change="load">
         <option value="student">Student</option>
         <option value="admin">Admin</option>
       </select>
@@ -108,11 +108,11 @@ onMounted(load);
       </div>
       <p v-if="!schedules.length" class="text-xs text-[var(--text-muted)]">No schedules (access allowed any time).</p>
       <form class="flex flex-wrap gap-2" @submit.prevent="addSchedule">
-        <select v-model.number="dayOfWeek" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-2 text-xs text-[var(--text)]">
+        <select v-model.number="dayOfWeek" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-2 text-xs text-[var(--text)] focus:border-[var(--brand-500)]">
           <option v-for="(d, i) in days" :key="d" :value="i">{{ d }}</option>
         </select>
-        <input v-model="startTime" type="time" step="1" required class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-2 text-xs text-[var(--text)]" />
-        <input v-model="endTime" type="time" step="1" required class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-2 text-xs text-[var(--text)]" />
+        <input v-model="startTime" type="time" step="1" required class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-2 text-xs text-[var(--text)] focus:border-[var(--brand-500)]" />
+        <input v-model="endTime" type="time" step="1" required class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-2 text-xs text-[var(--text)] focus:border-[var(--brand-500)]" />
         <button type="submit" :disabled="busy" class="rounded-lg bg-[var(--brand-500)] px-3 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50">Add Schedule</button>
       </form>
     </div>

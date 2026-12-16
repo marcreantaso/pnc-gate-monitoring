@@ -8,7 +8,7 @@ const props = defineProps<{ camera: CameraRecord; live: boolean }>();
 
 const videoRef = ref<HTMLVideoElement | null>(null);
 const error = ref('');
-const simulated = ref(false);
+const notConnected = ref(false);
 let hls: Hls | null = null;
 
 function destroyStream() {
@@ -22,8 +22,8 @@ async function loadStream() {
   error.value = '';
   if (!props.live || !videoRef.value) return;
   try {
-    const { streamUrl, simulated: isSimulated } = await gateApi.getCameraViewToken(props.camera.id);
-    simulated.value = isSimulated;
+    const { streamUrl, connected } = await gateApi.getCameraViewToken(props.camera.id);
+    notConnected.value = !connected || !streamUrl;
     if (!streamUrl) return;
     if (videoRef.value.canPlayType('application/vnd.apple.mpegurl')) {
       videoRef.value.src = streamUrl;
@@ -56,9 +56,9 @@ onUnmounted(destroyStream);
       </span>
     </div>
     <div class="relative bg-[var(--bg)] aspect-video">
-      <video v-show="live && !simulated" ref="videoRef" autoplay muted playsinline class="h-full w-full object-cover" />
+      <video v-show="live && !notConnected" ref="videoRef" autoplay muted playsinline class="h-full w-full object-cover" />
       <div v-if="!live" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Not live</div>
-      <div v-else-if="simulated" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Simulated — no stream configured</div>
+      <div v-else-if="notConnected" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Not connected</div>
       <p v-if="error" class="absolute bottom-2 left-2 right-2 text-xs font-semibold text-[var(--danger)]">{{ error }}</p>
     </div>
   </div>
