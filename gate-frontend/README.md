@@ -14,6 +14,23 @@ npm run build          # production build
 npm run lint           # tsc --noEmit
 ```
 
+## Backend setup
+
+From `gate-backend/` (requires PHP 8.3, Composer, MySQL 8):
+
+```bash
+cp .env.example .env        # set DB_* and APP_URL; keep .env out of git
+composer install
+php artisan key:generate
+php artisan migrate --seed  # demo admin ADMIN001 / Password123! — change immediately; remove demo data before production
+php artisan serve           # API on http://localhost:8000
+php artisan queue:work      # gate commands (separate terminal)
+php artisan reverb:start    # optional WebSocket server (set REVERB_* + BROADCAST_CONNECTION=pusher)
+npm run build               # from gate-frontend/
+```
+
+Gate hardware is simulated by default (`SIMULATE_HARDWARE=true`); the UI tags simulated gates/cameras. Set it to `false` only after configuring and testing the real controller driver.
+
 ## Access decision order
 
 Implemented in `AccessDecisionService::verify` (`../gate-backend/app/Services/AccessDecisionService.php`); first failure decides, and denials are logged:
@@ -61,3 +78,13 @@ mysqldump -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USERNAME" -p "$DB_DATABASE" > back
 mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USERNAME" -p "$DB_DATABASE" < backup-$(date +%F).sql
 php artisan migrate --force   # after restore, apply any newer migrations
 ```
+
+## Security checklist
+
+- Change every seeded/demo password and delete demo users before production; never seed `DemoSeeder` in production.
+- Serve over HTTPS; set `APP_DEBUG=false`, secure session cookies, and a strong `APP_KEY`.
+- Keep `.env`, `vendor/`, and `node_modules/` out of git; check the staged file count before every commit.
+- Set a strong `VISION_INTERNAL_SECRET`; rotate it and camera/gateway credentials if ever exposed.
+- Run `php artisan audit:verify` and `php artisan security:prune-retention` on a schedule (e.g. cron); back up MySQL and test restores.
+- Review YOLO (AGPL-3.0) license obligations before commercial use of `gate-vision/`; no InsightFace models are used.
+- Run `composer audit` and `npm audit` regularly and update dependencies.
