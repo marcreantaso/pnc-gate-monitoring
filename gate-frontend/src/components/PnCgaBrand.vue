@@ -5,7 +5,7 @@ withDefaults(defineProps<{ size?: 'md' | 'lg' }>(), { size: 'md' });
 <template>
   <span class="inline-flex items-center gap-2.5 select-none shrink-0 whitespace-nowrap">
     <img
-      src="/images/university-crest.png"
+      src="/images/university-crest-transparent.png"
       alt="University of Cabuyao"
       :class="['object-contain shrink-0', size === 'lg' ? 'h-10 w-10' : 'h-8 w-8']"
     />

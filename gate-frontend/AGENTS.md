@@ -1,0 +1,37 @@
+# Agent Instructions
+
+Run steps and access decision order: [README.md](README.md). Current task state: [HANDOFF.md](HANDOFF.md).
+
+## Stack
+
+- Vue 3 + TypeScript + Vite + Tailwind CSS v4 (`gate-frontend/` in the monorepo); Laravel backend in `../gate-backend/`.
+- Pinia stores, Vue Router, `@vladmandic/face-api` for face matching in the browser.
+
+## Structure
+
+- `src/pages/` routed pages, `src/views/` feature views, `src/layouts/`, `src/components/`.
+- `src/composables/`, `src/stores/`, `src/services/`, `src/router/`, `src/assets/styles/tokens.css`.
+- Brand assets in `public/images/`; face-api models in `public/models/`.
+
+## Design source
+
+- The `main` branch is the design reference — do not change colours, spacing, typography, layout, or component structure beyond the task.
+- Theme via `data-theme` on `<html>` (`src/composables/useTheme.ts`); all colours from CSS custom properties in `src/assets/styles/tokens.css`.
+
+## Code standards
+
+- Smallest diff that fixes the cause; match existing patterns; no new dependencies unless the task requires them.
+- Brand images must have transparent backgrounds, and no CSS filters or blend modes may be applied to them.
+- When stripping an image background, flood-fill from the corners only — never remove a colour globally from inside a seal.
+
+## Forbidden
+
+- `filter: invert`, `mix-blend-mode`, hard-coded colours, or a coloured plate/badge behind a logo.
+- Resizing, recolouring, or redrawing the seal or wordmark text.
+- Committing to `main`; staging files outside the task scope.
+
+## Verify before done
+
+- Re-search for the old class, style, and asset path — zero references in changed code.
+- For transparent assets, check corner alpha is 0; visually check light and dark themes.
+- `npm run build` and `npm run lint` pass with no new warnings; `git diff main` touches only in-scope files.
