@@ -20,6 +20,12 @@
   --pill-border: #14663f;
   --pill-text: #5fc796;
   --logo-surface: transparent;
+  --sidebar-bg: #04241a;
+  --sidebar-border: #1b4633;
+  --sidebar-text: #a9adb3;
+  --sidebar-icon: #5fc796;
+  --sidebar-hover: #0a3325;
+  --sidebar-active: #0d4a32;
   --hero-from: #0b8a57;
   --hero-to: #031f16;
   --radius-card: 12px;
@@ -47,6 +53,12 @@
   --pill-border: #9fd0b6;
   --pill-text: #111827;
   --logo-surface: #ffffff;
+  --sidebar-bg: #eef6f1;
+  --sidebar-border: #cfe3d8;
+  --sidebar-text: #4b5563;
+  --sidebar-icon: #14663f;
+  --sidebar-hover: #e2efe7;
+  --sidebar-active: #d9ede2;
   --hero-from: #0b8a57;
   --hero-to: #031f16;
   --radius-card: 12px;
