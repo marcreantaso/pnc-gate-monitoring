@@ -1,40 +1,40 @@
 # Handoff
-- Date: 2026-12-16
-- Branch: `fix/polish-real-data`
-- Task: polish — remove all fake data/simulations, real-data states, pagination, Asia/Manila display times, a11y/focus polish, dead-code removal, boot-only seeding.
-- Root cause: n/a (polish). Seeded demo student/logs/embeddings, simulated gate driver + heartbeats, and demo credentials existed alongside real pipelines.
+- Date: 2026-12-17
+- Branch: `fix/remove-prototype-data`
+- Task: Phase 2 — remove/replace prototype items; every widget backed by MySQL APIs; simulator only behind SIMULATE_HARDWARE with visible tag.
+- Root cause: n/a (phase work). Audit found one true prototype (stored gate `online` flag), UTC-vs-Manila aggregate bucketing, 90s heartbeat threshold, and no default seeder chain.
 
 ## Files changed
 
-- Deleted: `DemoSeeder`, `SimulatedGateController`, `SimulateHeartbeats` command, dead `LoginView.vue`, duplicated `services/auth.ts` (auth store now uses the single `gateApi` service).
-- `GateSystemSeeder` rewritten boot-only: settings defaults + one initial admin from `SEED_ADMIN_*` env (no admin created without `SEED_ADMIN_PASSWORD`); no students/gates/logs.
-- Simulation removal: provider always binds real driver, `SIMULATE_HARDWARE` env/config removed, driver options `real` only, migration `000009` converts existing gates to `real` and adds report/search indexes; UI shows honest “Not connected” (camera tile) and gate-command `failed` status. `SendGateCommand` dispatch failures no longer break the decision response (logged; job retries/status remain).
-- Gates: `POST /gates` create endpoint + Add Gate form (gates are created in the UI now, not seeded).
-- Pagination: monitoring logs, people list, alerts, security-logs (backend `page`/`per_page` + meta; frontend pagers). Asia/Manila: frontend `formatDateTime` (Intl, Asia/Manila) used in monitoring/enrollment/alerts/cameras/heartbeats; `AccessLogResource` returns ISO timestamps. **Do not set `APP_TIMEZONE` on an existing database** — audit-chain hashes embed tz-formatted timestamps and would break (verified); backend stays UTC, UI converts for display.
-- Polish: loading/empty states (Monitoring, Enrollment), busy-disabled submits (Gates card, Cameras forms, alerts actions), aria-labels + focus borders on raw inputs, README credentials/simulated wording removed.
+- Seeders: `ProductionSeeder` (reference only — Main/Back Gate records, settings defaults, env-based initial admin) now runs via new default `DatabaseSeeder`; old `GateSystemSeeder` removed. `demo:seed` artisan command creates clearly-marked demo students/camera via `UserFactory` and refuses in production; factories/Faker confined to tests + demo command.
+- Simulator restored behind flag: `SimulatedGateController` + `gates:simulate-heartbeats` (refuses unless `SIMULATE_HARDWARE=true`, .env.example default false); provider binds simulated only then; UI shows Simulated tag/option and Record Simulated button again.
+- Gate status derived from heartbeats: `GateResource.online` + dashboard `activeGates` use `HeartbeatService::gateOnline()` (controller heartbeat preferred, **45s** stale threshold). `POST /gates` already existed from polish.
+- Aggregates: `ReportService` today/hour/day buckets computed in Asia/Manila over UTC-stored timestamps (PHP-side conversion); zero-filled buckets retained.
+- Pagination: monitoring logs, people list, alerts, security-logs (`page`/`per_page` + meta; frontend pagers). Dates formatted Asia/Manila via shared helper. Loading/empty states (Monitoring, Enrollment), busy-disabled submits (Gates card, Cameras), aria-labels + focus borders on raw inputs, Reports empty texts.
+- Dispatch safety: failed gate-command dispatch no longer breaks a granted decision response (job status/retry unchanged).
 
 ## Verification results
 
-- PHP lint OK; migration `000009` applied on dev MySQL (drivers → real). Boot-seeder check: gate/student counts unchanged after `db:seed` with env password.
-- Pest: 16 passed — run against MySQL after mysqldump backup, dev DB restored afterward (counts + audit chain re-verified: 104 rows OK).
-- Vitest: 11 passed. Frontend build+lint pass. Headless load of :5173 renders login (no console errors).
-- Step-1 grep rerun over src/app/seeders/config/routes/vision/README: no mock/dummy/fake/lorem/Math.random/demo/simulated remains except legitimate “samples” counts (face samples, camera samples), one explanatory README sentence, and test fixtures under `tests/` (disposable DBs, not runtime).
+- PHP lint OK (deleted-file lines excluded). `db:seed` now runs ProductionSeeder (gates/students counts unchanged on dev DB). `gates:simulate-heartbeats` correctly refuses with flag off.
+- HTTP smoke: gates list shows derived `online=false` (no fresh heartbeats — honest), dashboard aggregates 200, pagination meta correct on monitoring/users/alerts.
+- Pest: 16 passed (MySQL, DB backed up beforehand and restored; audit chain OK 123 rows). Vitest: 11 passed. Frontend build+lint pass.
+- Step-1 grep rerun (production paths): only legitimate `samples` counts, the `SIMULATE_HARDWARE`-gated simulator, and test fixtures remain.
 
 ## Open issues
 
-- Real gate controller driver is an unconfigured stub that fails loudly (command status `failed`); a hardware protocol + unit must be supplied and tested on site before `driver=real` gates can open.
-- No real cameras/gateway/Reverb/vision runtime tested; tiles show “Not connected” until RTSP + gateway are configured.
-- Fresh-boot UI will be empty (no gates/students) by design until the admin creates real records.
-- All prior branches remain unmerged into `main`.
+- Phase 3 gaps remain: no `GateStatusChanged`/`CameraStatusChanged` events, no terminal 15s heartbeat sender, no idempotency keys, no unified `useRealtime` composable/reconnect state/last-id refetch; Reverb server still not run live.
+- Population history is still estimated backwards from current presence + granted flow (no presence snapshots yet).
+- Real gate driver remains an unconfigured stub (fails loudly = `failed` command status); no real hardware tested.
+- Phase 4 purge candidates (from Phase 1 queries) untouched pending approval + backup.
 
 ## Next step
 
-Merge the branch stack into `main`, seed a clean database with a real initial admin, create real gates/cameras, and test against actual hardware.
+Proceed with Phase 3 (real-time data) after approval.
 
 ## Commands to run
 
 ```bash
-php artisan migrate --seed   # requires SEED_ADMIN_PASSWORD in .env
-php artisan test
+php artisan migrate --seed
+php artisan audit:verify
 npm --prefix gate-frontend test && npm --prefix gate-frontend run build
 ```

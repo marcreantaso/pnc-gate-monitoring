@@ -8,7 +8,7 @@ use App\Models\GateHeartbeat;
 
 class HeartbeatService
 {
-    public const STALE_SECONDS = 90;
+    public const STALE_SECONDS = 45;
 
     public const DEVICE_TYPES = ['rfid_reader', 'qr_reader', 'camera', 'controller'];
 
@@ -38,6 +38,19 @@ class HeartbeatService
         }
 
         return $heartbeat->status ?: 'offline';
+    }
+
+    public function gateOnline(Gate $gate): bool
+    {
+        $controller = GateHeartbeat::where('gate_id', $gate->id)
+            ->where('device_type', 'controller')
+            ->latest('last_seen_at')
+            ->first();
+
+        $heartbeat = $controller
+            ?? GateHeartbeat::where('gate_id', $gate->id)->latest('last_seen_at')->first();
+
+        return $heartbeat !== null && $this->effectiveStatus($heartbeat) === 'online';
     }
 
     public function forGate(Gate $gate)

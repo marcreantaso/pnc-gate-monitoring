@@ -22,7 +22,8 @@ class ReportService
     public function dashboardSummary(): array
     {
         return Cache::remember('dashboard.summary.'.now()->format('YmdHi'), 60, function () {
-            $today = today();
+            [$dayStart, $dayEnd] = $this->manilaDayRange(now('Asia/Manila'));
+            $inDay = fn ($q) => $q->whereBetween('scanned_at', [$dayStart, $dayEnd]);
             $granted = fn ($q) => $q->where('decision', AccessDecision::Granted->value);
 
             $cameraRows = GateHeartbeat::where('device_type', 'camera')->get();
@@ -30,10 +31,10 @@ class ReportService
 
             return [
                 'insideCount' => Presence::where('is_inside', true)->count(),
-                'entriesToday' => AccessLog::whereDate('scanned_at', $today)->where('direction', GateDirection::In->value)->where($granted)->count(),
-                'exitsToday' => AccessLog::whereDate('scanned_at', $today)->where('direction', GateDirection::Out->value)->where($granted)->count(),
-                'failedToday' => AccessLog::whereDate('scanned_at', $today)->where('decision', AccessDecision::Denied->value)->count(),
-                'activeGates' => Gate::where('online', true)->count(),
+                'entriesToday' => AccessLog::query()->whereBetween('scanned_at', [$dayStart, $dayEnd])->where('direction', GateDirection::In->value)->where($granted)->count(),
+                'exitsToday' => AccessLog::query()->whereBetween('scanned_at', [$dayStart, $dayEnd])->where('direction', GateDirection::Out->value)->where($granted)->count(),
+                'failedToday' => AccessLog::query()->whereBetween('scanned_at', [$dayStart, $dayEnd])->where('decision', AccessDecision::Denied->value)->count(),
+                'activeGates' => Gate::all()->filter(fn ($g) => $this->heartbeats->gateOnline($g))->count(),
                 'totalGates' => Gate::count(),
                 'cameraAvailability' => [
                     'online' => $cameraOnline,
@@ -41,7 +42,7 @@ class ReportService
                     'percent' => $cameraRows->count() > 0 ? round($cameraOnline / $cameraRows->count() * 100, 1) : 0,
                 ],
                 'openAlerts' => Alert::where('status', 'open')->count(),
-                'entriesPerHour' => $this->hourlyFlow($today),
+                'entriesPerHour' => $this->hourlyFlow(now('Asia/Manila')),
                 'recentTransactions' => AccessLog::with(['user', 'gate'])->latest('scanned_at')->limit(10)->get()
                     ->map(fn ($l) => [
                         'id' => $l->id,
@@ -65,31 +66,30 @@ class ReportService
             [$labels, $from, $to, $unit] = $this->buckets($range, $date);
             $rows = AccessLog::query()
                 ->whereBetween('scanned_at', [$from, $to])
-                ->selectRaw('direction, decision, COUNT(*) as c, '.($unit === 'hour' ? "HOUR(scanned_at) as b" : 'DATE(scanned_at) as b'))
-                ->groupByRaw($unit === 'hour' ? 'b, direction, decision' : 'b, direction, decision')
-                ->get();
+                ->get(['direction', 'decision', 'scanned_at']);
 
             $buckets = [];
             foreach ($labels as $label => $rangePair) {
                 $buckets[$label] = ['label' => $label, 'entries' => 0, 'exits' => 0, 'granted' => 0, 'denied' => 0];
             }
             foreach ($rows as $row) {
+                $local = $row->scanned_at->copy()->setTimezone('Asia/Manila');
                 $label = $unit === 'hour'
-                    ? sprintf('%02d:00', (int) $row->b)
-                    : Carbon::parse($row->b)->format('Y-m-d');
+                    ? $local->format('H:00')
+                    : $local->format('Y-m-d');
                 if (!isset($buckets[$label])) {
                     continue;
                 }
                 if ($row->direction === GateDirection::In->value && $row->decision === AccessDecision::Granted->value) {
-                    $buckets[$label]['entries'] += (int) $row->c;
+                    $buckets[$label]['entries']++;
                 }
                 if ($row->direction === GateDirection::Out->value && $row->decision === AccessDecision::Granted->value) {
-                    $buckets[$label]['exits'] += (int) $row->c;
+                    $buckets[$label]['exits']++;
                 }
                 if ($row->decision === AccessDecision::Granted->value) {
-                    $buckets[$label]['granted'] += (int) $row->c;
+                    $buckets[$label]['granted']++;
                 } else {
-                    $buckets[$label]['denied'] += (int) $row->c;
+                    $buckets[$label]['denied']++;
                 }
             }
 
@@ -213,26 +213,36 @@ class ReportService
         for ($h = 0; $h < 24; $h++) {
             $counts[$h] = ['hour' => sprintf('%02d:00', $h), 'entries' => 0, 'exits' => 0];
         }
+        [$from, $to] = $this->manilaDayRange($day);
         $rows = AccessLog::query()
-            ->whereDate('scanned_at', $day)
+            ->whereBetween('scanned_at', [$from, $to])
             ->where('decision', AccessDecision::Granted->value)
-            ->selectRaw('HOUR(scanned_at) as h, direction, COUNT(*) as c')
-            ->groupByRaw('h, direction')
-            ->get();
+            ->get(['direction', 'scanned_at']);
         foreach ($rows as $r) {
+            $hour = (int) $r->scanned_at->copy()->setTimezone('Asia/Manila')->format('H');
             if ($r->direction === GateDirection::In->value) {
-                $counts[(int) $r->h]['entries'] = (int) $r->c;
+                $counts[$hour]['entries']++;
             } else {
-                $counts[(int) $r->h]['exits'] = (int) $r->c;
+                $counts[$hour]['exits']++;
             }
         }
 
         return array_values($counts);
     }
 
+    private function manilaDayRange(CarbonInterface $anchor): array
+    {
+        $local = $anchor->copy()->setTimezone('Asia/Manila');
+
+        return [
+            $local->copy()->startOfDay()->setTimezone('UTC'),
+            $local->copy()->endOfDay()->setTimezone('UTC'),
+        ];
+    }
+
     private function buckets(string $range, ?string $date): array
     {
-        $anchor = $date ? Carbon::parse($date) : today();
+        $anchor = $date ? Carbon::parse($date.' 00:00:00', 'Asia/Manila') : now('Asia/Manila');
         if ($range === 'weekly') {
             $labels = [];
             for ($i = 6; $i >= 0; $i--) {
@@ -240,7 +250,7 @@ class ReportService
                 $labels[$d->format('Y-m-d')] = [$d->copy()->startOfDay(), $d->copy()->endOfDay()];
             }
 
-            return [$labels, $anchor->copy()->subDays(6)->startOfDay(), $anchor->copy()->endOfDay(), 'day'];
+            return [$labels, $this->manilaDayRange($anchor->copy()->subDays(6))[0], $this->manilaDayRange($anchor)[1], 'day'];
         }
         if ($range === 'monthly') {
             $labels = [];
@@ -249,13 +259,13 @@ class ReportService
                 $labels[$d->format('Y-m-d')] = [$d->copy()->startOfDay(), $d->copy()->endOfDay()];
             }
 
-            return [$labels, $anchor->copy()->subDays(29)->startOfDay(), $anchor->copy()->endOfDay(), 'day'];
+            return [$labels, $this->manilaDayRange($anchor->copy()->subDays(29))[0], $this->manilaDayRange($anchor)[1], 'day'];
         }
         $labels = [];
         for ($h = 0; $h < 24; $h++) {
             $labels[sprintf('%02d:00', $h)] = [$anchor->copy()->setTime($h, 0), $anchor->copy()->setTime($h, 59)];
         }
 
-        return [$labels, $anchor->copy()->startOfDay(), $anchor->copy()->endOfDay(), 'hour'];
+        return [$labels, $this->manilaDayRange($anchor)[0], $this->manilaDayRange($anchor)[1], 'hour'];
     }
 }

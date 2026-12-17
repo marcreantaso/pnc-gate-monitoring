@@ -16,7 +16,7 @@ class ControllerSettingsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'driver' => ['required', Rule::in(['real'])],
+            'driver' => ['required', Rule::in(['simulated', 'real'])],
             'controller_host' => ['nullable', 'string', 'max:255'],
             'controller_port' => ['nullable', 'integer', 'min:1', 'max:65535'],
             'relay_channel' => ['nullable', 'integer', 'min:1', 'max:16'],

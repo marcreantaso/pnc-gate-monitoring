@@ -98,6 +98,7 @@ onMounted(() => reports.load());
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2">
           <h2 class="text-sm font-bold text-[var(--text)]">Gate Utilization</h2>
+          <p v-if="!reports.gates.length" class="text-xs text-[var(--text-muted)]">No gates yet.</p>
           <div v-for="g in reports.gates" :key="g.gateId" class="flex justify-between text-xs border-b border-[var(--border)] pb-2 last:border-none">
             <span class="text-[var(--text)]">{{ g.gateName }}</span>
             <span class="font-mono-tabular text-[var(--text-muted)]">{{ g.granted }}/{{ g.total }} · {{ g.successRate }}%</span>
@@ -106,6 +107,7 @@ onMounted(() => reports.load());
 
         <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2">
           <h2 class="text-sm font-bold text-[var(--text)]">Authentication</h2>
+          <p v-if="reports.auth && reports.auth.total === 0" class="text-xs text-[var(--text-muted)]">No authentication attempts yet.</p>
           <p v-if="reports.auth" class="text-xs text-[var(--text-muted)]">
             Success {{ reports.auth.successRate }}% ({{ reports.auth.granted }}/{{ reports.auth.total }})
           </p>

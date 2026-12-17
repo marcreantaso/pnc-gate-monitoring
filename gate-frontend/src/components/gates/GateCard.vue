@@ -76,7 +76,7 @@ async function emergencyRelease() {
         <h2 class="text-base font-bold text-[var(--text)]">{{ gate.name }}</h2>
         <p class="text-xs text-[var(--text-muted)]">{{ gate.location }}</p>
       </div>
-
+      <span v-if="gate.driver === 'simulated'" class="rounded-full border border-[var(--warning)] px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--warning)]">Simulated</span>
     </div>
 
     <p v-if="error" class="text-xs font-semibold text-[var(--danger)]">{{ error }}</p>
@@ -84,6 +84,7 @@ async function emergencyRelease() {
 
     <form class="grid grid-cols-2 gap-2" @submit.prevent="saveSettings">
       <select v-model="driver" aria-label="Driver" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]">
+        <option value="simulated">Simulated</option>
         <option value="real">Real</option>
       </select>
       <input v-model="relay" placeholder="Relay channel" type="number" min="1" max="16" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />

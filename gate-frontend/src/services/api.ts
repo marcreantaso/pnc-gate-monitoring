@@ -325,6 +325,15 @@ export const gateApi = {
     return data;
   },
 
+  async recordHeartbeat(gateId: number, deviceType: string): Promise<void> {
+    await http.post(`/api/gates/${gateId}/heartbeats`, {
+      device_type: deviceType,
+      device_key: `${deviceType}-1`,
+      status: 'online',
+      details: { simulated: true },
+    });
+  },
+
   async getCameras(): Promise<CameraRecord[]> {
     const { data } = await http.get<{ data: CameraRecord[] }>('/api/cameras');
     return data.data;
