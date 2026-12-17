@@ -21,7 +21,7 @@ class ReportService
 
     public function dashboardSummary(): array
     {
-        return Cache::remember('dashboard.summary.'.now()->format('YmdHi'), 60, function () {
+        return Cache::remember('dashboard.summary', 5, function () {
             [$dayStart, $dayEnd] = $this->manilaDayRange(now('Asia/Manila'));
             $inDay = fn ($q) => $q->whereBetween('scanned_at', [$dayStart, $dayEnd]);
             $granted = fn ($q) => $q->where('decision', AccessDecision::Granted->value);

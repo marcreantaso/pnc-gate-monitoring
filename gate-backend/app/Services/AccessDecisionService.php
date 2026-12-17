@@ -274,6 +274,7 @@ class AccessDecisionService
         });
 
         $this->alerts->fromAccessLog($log);
+        \Illuminate\Support\Facades\Cache::forget('dashboard.summary');
 
         DB::afterCommit(function () use ($log, $direction, $decision) {
             if ($decision === AccessDecision::Granted) {
