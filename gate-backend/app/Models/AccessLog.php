@@ -16,6 +16,10 @@ class AccessLog extends Model
         'direction',
         'credential_type',
         'face_score',
+        'duration_ms',
+        'factors',
+        'is_override',
+        'gate_command_status',
         'decision',
         'reason',
         'scanned_at',
@@ -28,6 +32,9 @@ class AccessLog extends Model
             'credential_type' => CredentialType::class,
             'decision' => AccessDecision::class,
             'face_score' => 'float',
+            'duration_ms' => 'integer',
+            'factors' => 'array',
+            'is_override' => 'boolean',
             'scanned_at' => 'datetime',
         ];
     }

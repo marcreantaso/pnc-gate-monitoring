@@ -9,49 +9,47 @@ export const useMonitoringStore = defineStore('monitoring', () => {
   const exitsToday = ref(0);
   const gates = ref<GateRecord[]>([]);
   const logs = ref<AccessLogRecord[]>([]);
+  const loading = ref(false);
+  const page = ref(1);
+  const lastPage = ref(1);
+  const total = ref(0);
   const error = ref('');
-
-  let pollTimer: number | undefined;
 
   async function refresh(filters?: {
     gateId?: string;
     direction?: string;
     decision?: string;
     search?: string;
-  }) {
+    credentialType?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  }, targetPage?: number) {
+    loading.value = true;
     try {
-      const summary = await gateApi.getMonitoring(filters);
+      const summary = await gateApi.getMonitoring({ ...filters, page: targetPage ?? page.value });
       insideCount.value = summary.insideCount;
       entriesToday.value = summary.entriesToday;
       exitsToday.value = summary.exitsToday;
       gates.value = summary.gates;
-      logs.value = summary.logs;
+      logs.value = summary.logs.data;
+      page.value = summary.logs.currentPage;
+      lastPage.value = summary.logs.lastPage;
+      total.value = summary.logs.total;
       error.value = '';
     } catch (err) {
       error.value = extractApiError(err, 'Failed to load monitoring data.');
+    } finally {
+      loading.value = false;
     }
   }
 
-  function startPolling(getFilters?: () => {
-    gateId?: string;
-    direction?: string;
-    decision?: string;
-    search?: string;
-  }) {
-    stopPolling();
-    pollTimer = window.setInterval(() => {
-      void refresh(getFilters?.());
-    }, 4000);
-  }
-
-  function stopPolling() {
-    if (pollTimer !== undefined) {
-      window.clearInterval(pollTimer);
-      pollTimer = undefined;
+  async function exportCsv(rows: AccessLogRecord[]) {
+    try {
+      await gateApi.logExport('access-logs', rows.length);
+    } catch (err) {
+      error.value = extractApiError(err, 'Export blocked: audit log unavailable.');
+      return;
     }
-  }
-
-  function exportCsv(rows: AccessLogRecord[]) {
     const header = 'Time,ID,Name,Department,Gate,Direction,Credential,FaceScore,Decision,Reason';
     const csvRows = rows.map((l) =>
       [
@@ -78,5 +76,5 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     URL.revokeObjectURL(url);
   }
 
-  return { insideCount, entriesToday, exitsToday, gates, logs, error, refresh, startPolling, stopPolling, exportCsv };
+  return { insideCount, entriesToday, exitsToday, gates, logs, loading, page, lastPage, total, error, refresh, exportCsv };
 });

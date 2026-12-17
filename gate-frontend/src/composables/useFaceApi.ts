@@ -67,6 +67,10 @@ export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
       error.value = 'No face detected. Center face in frame.';
       return null;
     }
+    if (detection.detection.score < 0.7 || detection.detection.box.width < 100 || detection.detection.box.height < 100) {
+      error.value = 'Face quality too low. Move closer and brighten the frame.';
+      return null;
+    }
 
     return Array.from(detection.descriptor);
   }

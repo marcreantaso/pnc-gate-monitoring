@@ -13,7 +13,13 @@ class GateResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'location' => $this->location,
-            'online' => $this->online,
+            'online' => app(\App\Services\HeartbeatService::class)->gateOnline($this->resource),
+            'driver' => $this->driver,
+            'controllerHost' => $this->controller_host,
+            'controllerPort' => $this->controller_port,
+            'relayChannel' => $this->relay_channel,
+            'maintenanceMode' => (bool) $this->maintenance_mode,
+            'maintenanceMessage' => $this->maintenance_message,
         ];
     }
 }

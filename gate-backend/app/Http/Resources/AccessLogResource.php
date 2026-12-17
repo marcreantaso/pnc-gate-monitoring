@@ -20,9 +20,13 @@ class AccessLogResource extends JsonResource
             'direction' => $this->direction->value,
             'credentialType' => $this->credential_type->value,
             'faceScore' => $this->face_score,
+            'durationMs' => $this->duration_ms,
+            'factors' => $this->factors,
+            'isOverride' => (bool) $this->is_override,
+            'gateCommandStatus' => $this->gate_command_status,
             'decision' => $this->decision->value,
             'reason' => $this->reason,
-            'scannedAt' => $this->scanned_at->format('h:i:s A'),
+            'scannedAt' => $this->scanned_at?->toJSON(),
         ];
     }
 }

@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { authService } from '../services/auth';
+import { gateApi } from '../services/api';
 import type { PersonRecord } from '../types';
 
 export const useAuthStore = defineStore('auth', () => {
@@ -13,7 +13,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function ensureSession(): Promise<PersonRecord | null> {
     if (initialized.value) return user.value;
     try {
-      user.value = await authService.me();
+      user.value = await gateApi.me();
     } catch {
       user.value = null;
     } finally {
@@ -26,7 +26,7 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = '';
     loading.value = true;
     try {
-      user.value = await authService.login(idNumber, password);
+      user.value = await gateApi.login(idNumber, password);
       initialized.value = true;
       return true;
     } catch (err) {
@@ -53,7 +53,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logout(): Promise<void> {
     try {
-      await authService.logout();
+      await gateApi.logout();
     } finally {
       user.value = null;
       initialized.value = true;

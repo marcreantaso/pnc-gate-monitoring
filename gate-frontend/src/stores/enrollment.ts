@@ -1,16 +1,32 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { extractApiError, gateApi } from '../services/api';
-import type { CredentialType, PersonRecord, StaffRole, UserStatus } from '../types';
+import type { AccessLogRecord, CredentialType, PersonRecord, StaffRole, UserStatus } from '../types';
 
 export const useEnrollmentStore = defineStore('enrollment', () => {
   const users = ref<PersonRecord[]>([]);
+  const history = ref<AccessLogRecord[]>([]);
+  const loading = ref(false);
+  const page = ref(1);
+  const lastPage = ref(1);
+  const total = ref(0);
   const busy = ref(false);
   const error = ref('');
 
-  async function fetchUsers() {
+  async function fetchUsers(targetPage = 1) {
+    loading.value = true;
     error.value = '';
-    users.value = await gateApi.getUsers();
+    try {
+      const result = await gateApi.getUsers({ page: targetPage });
+      users.value = result.users;
+      page.value = result.meta.currentPage;
+      lastPage.value = result.meta.lastPage;
+      total.value = result.meta.total;
+    } catch (err) {
+      error.value = extractApiError(err, 'Failed to load people.');
+    } finally {
+      loading.value = false;
+    }
   }
 
   async function createUser(payload: {
@@ -18,6 +34,9 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     fullName: string;
     email: string;
     department: string;
+    program?: string | null;
+    yearLevel?: string | null;
+    section?: string | null;
     role: StaffRole | null;
     status: UserStatus;
   }): Promise<PersonRecord | null> {
@@ -71,5 +90,44 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     }
   }
 
-  return { users, busy, error, fetchUsers, createUser, issueCredential, toggleCredential, enrollFace };
+  async function toggleStatus(userId: number) {
+    error.value = '';
+    try {
+      const updated = await gateApi.toggleUserStatus(userId);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to change account status.');
+    }
+  }
+
+  async function revokeCredential(userId: number, credentialId: number) {
+    error.value = '';
+    try {
+      const updated = await gateApi.revokeCredential(userId, credentialId);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to revoke credential.');
+    }
+  }
+
+  async function replaceCredential(userId: number, credentialId: number, value: string) {
+    error.value = '';
+    try {
+      const updated = await gateApi.replaceCredential(userId, credentialId, value);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to replace credential.');
+    }
+  }
+
+  async function loadHistory(userId: number) {
+    try {
+      const summary = await gateApi.getMonitoring({ userId });
+      history.value = summary.logs.data;
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to load access history.');
+    }
+  }
+
+  return { users, history, loading, page, lastPage, total, busy, error, fetchUsers, createUser, issueCredential, toggleCredential, enrollFace, toggleStatus, revokeCredential, replaceCredential, loadHistory };
 });

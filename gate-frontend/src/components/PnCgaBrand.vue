@@ -11,8 +11,8 @@ withDefaults(defineProps<{ size?: 'md' | 'lg' }>(), { size: 'md' });
     />
     <span :class="['font-extrabold tracking-tight text-[var(--text)]', size === 'lg' ? 'text-lg' : 'text-sm']">
       <span class="font-serif italic font-black tracking-normal text-[var(--brand-300)]" style="font-family: 'Times New Roman', Times, serif;">𝑷𝒏𝑪𝑮𝑨</span>
-      <span class="mx-1.5 text-[var(--text-muted)] font-normal">-</span>
-      <span>PnC Gate Access</span>
+      <span class="brand-suffix mx-1.5 text-[var(--text-muted)] font-normal">-</span>
+      <span class="brand-suffix">PnC Gate Access</span>
     </span>
   </span>
 </template>
