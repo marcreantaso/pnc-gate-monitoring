@@ -410,6 +410,7 @@ export const gateApi = {
       alertRepeatWindowMinutes: Number(s.alert_repeat_window_minutes ?? 0),
       alertOfflineMinutes: Number(s.alert_offline_minutes ?? 0),
       alertEmailTo: String(s.alert_email_to ?? ''),
+      backupRetentionDays: Number(s.backup_retention_days ?? 7),
     };
   },
 
@@ -425,6 +426,7 @@ export const gateApi = {
       alert_repeat_window_minutes: payload.alertRepeatWindowMinutes,
       alert_offline_minutes: payload.alertOfflineMinutes,
       alert_email_to: payload.alertEmailTo || null,
+      backup_retention_days: payload.backupRetentionDays,
     });
     const s = data.data;
     return {
@@ -438,6 +440,7 @@ export const gateApi = {
       alertRepeatWindowMinutes: Number(s.alert_repeat_window_minutes ?? 0),
       alertOfflineMinutes: Number(s.alert_offline_minutes ?? 0),
       alertEmailTo: String(s.alert_email_to ?? ''),
+      backupRetentionDays: Number(s.backup_retention_days ?? 7),
     };
   },
 

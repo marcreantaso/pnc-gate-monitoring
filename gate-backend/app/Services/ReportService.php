@@ -100,17 +100,36 @@ class ReportService
     public function populationReport(string $range, ?string $date): array
     {
         $access = $this->accessReport($range, $date);
+        [$labels, $from, $to, $unit] = $this->buckets($range, $date);
         $current = Presence::where('is_inside', true)->count();
-        $netTotal = collect($access['buckets'])->sum(fn ($b) => $b['entries'] - $b['exits']);
-        $running = $current - $netTotal;
 
-        $buckets = collect($access['buckets'])->map(function ($b) use (&$running) {
-            $running += $b['entries'] - $b['exits'];
+        $latestPerLabel = [];
+        \App\Models\PresenceSnapshot::query()
+            ->whereBetween('recorded_at', [$from, $to])
+            ->orderBy('recorded_at')
+            ->get()
+            ->each(function ($snapshot) use (&$latestPerLabel, $unit) {
+                $local = $snapshot->recorded_at->copy()->setTimezone('Asia/Manila');
+                $latestPerLabel[$unit === 'hour' ? $local->format('H:00') : $local->format('Y-m-d')] = $snapshot->inside_count;
+            });
 
-            return ['label' => $b['label'], 'inside' => max(0, $running), 'entries' => $b['entries'], 'exits' => $b['exits']];
-        })->all();
+        $accessByLabel = collect($access['buckets'])->keyBy('label');
+        $buckets = [];
+        foreach (array_keys($labels) as $label) {
+            $buckets[] = [
+                'label' => $label,
+                'inside' => $latestPerLabel[$label] ?? null,
+                'entries' => $accessByLabel[$label]['entries'] ?? 0,
+                'exits' => $accessByLabel[$label]['exits'] ?? 0,
+            ];
+        }
 
-        return ['range' => $range, 'currentInside' => $current, 'buckets' => $buckets];
+        return [
+            'range' => $range,
+            'currentInside' => $current,
+            'source' => 'presence_snapshots',
+            'buckets' => $buckets,
+        ];
     }
 
     public function gateUtilization(): array

@@ -18,6 +18,7 @@ class SettingsService
         'alert_repeat_window_minutes',
         'alert_offline_minutes',
         'alert_email_to',
+        'backup_retention_days',
     ];
 
     public function defaults(): array
@@ -33,6 +34,7 @@ class SettingsService
             'alert_repeat_window_minutes' => 10,
             'alert_offline_minutes' => 5,
             'alert_email_to' => '',
+            'backup_retention_days' => 7,
         ];
     }
 

@@ -30,7 +30,7 @@ const accessData = computed(() => ({
 const populationData = computed(() => ({
   labels: reports.population.map((b) => b.label),
   datasets: [
-    { label: 'Inside (est.)', data: reports.population.map((b) => b.inside), borderColor: token('--brand-500'), backgroundColor: token('--brand-500'), tension: 0.2 },
+    { label: 'Inside', data: reports.population.map((b) => b.inside), borderColor: token('--brand-500'), backgroundColor: token('--brand-500'), tension: 0.2, spanGaps: false },
   ],
 }));
 
@@ -91,7 +91,8 @@ onMounted(() => reports.load());
       </section>
 
       <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-        <h2 class="text-sm font-bold text-[var(--text)] mb-3">Population (estimated from gate flow)</h2>
+        <h2 class="text-sm font-bold text-[var(--text)] mb-3">Population (hourly snapshots)</h2>
+        <p v-if="!reports.population.some((b) => b.inside !== null)" class="text-xs text-[var(--text-muted)] mb-1">No data yet.</p>
         <div class="h-64"><Line :data="populationData" :options="chartOptions" /></div>
       </section>
 

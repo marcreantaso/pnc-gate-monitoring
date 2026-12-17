@@ -29,6 +29,7 @@ php artisan key:generate
 php artisan migrate --seed  # creates settings + one initial admin from SEED_ADMIN_* in .env (set SEED_ADMIN_PASSWORD first)
 php artisan serve           # API on http://localhost:8000
 php artisan queue:work      # required: gate commands (separate terminal)
+php artisan schedule:work   # required: hourly snapshots, retention, audit check, nightly backup (or a cron running schedule:run every minute)
 php artisan reverb:start    # required for live updates: WebSocket server (set REVERB_* + BROADCAST_CONNECTION=pusher + VITE_REVERB_* in gate-frontend/.env; UI shows "Reconnecting…" and polls every 5s when it is stopped)
 npm run build               # from gate-frontend/
 ```
@@ -89,6 +90,8 @@ Remove prototype/smoke rows (dry-run by default; deletes only with `--force`, ne
 php artisan data:purge-prototype           # dry run: prints per-table counts, deletes nothing
 php artisan data:purge-prototype --force   # delete, in one transaction — only after a verified backup
 ```
+
+Scheduled maintenance (see `routes/console.php`): `presence:snapshot` hourly, `security:prune-retention` and `audit:verify-scheduled` nightly, `backup:database` daily at `BACKUP_HOUR` (default 2, Asia/Manila) writing dumps to `BACKUP_PATH` (default `storage/backups`) and pruning dumps older than the `backup_retention_days` setting:
 
 ## Security checklist
 

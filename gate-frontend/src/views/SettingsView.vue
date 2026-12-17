@@ -15,6 +15,7 @@ const alertRepeatThreshold = ref('');
 const alertRepeatWindowMinutes = ref('');
 const alertOfflineMinutes = ref('');
 const alertEmailTo = ref('');
+const backupRetentionDays = ref('');
 
 onMounted(async () => {
   await settings.load();
@@ -29,6 +30,7 @@ onMounted(async () => {
     alertRepeatWindowMinutes.value = String(settings.values.alertRepeatWindowMinutes);
     alertOfflineMinutes.value = String(settings.values.alertOfflineMinutes);
     alertEmailTo.value = settings.values.alertEmailTo;
+    backupRetentionDays.value = String(settings.values.backupRetentionDays);
   }
 });
 
@@ -44,6 +46,7 @@ async function submit() {
     alertRepeatWindowMinutes: Number(alertRepeatWindowMinutes.value),
     alertOfflineMinutes: Number(alertOfflineMinutes.value),
     alertEmailTo: alertEmailTo.value.trim(),
+    backupRetentionDays: Number(backupRetentionDays.value),
   });
 }
 </script>
@@ -71,6 +74,7 @@ async function submit() {
       <BaseInput v-model="alertRepeatWindowMinutes" label="Alert Repeat Window (minutes)" type="number" />
       <BaseInput v-model="alertOfflineMinutes" label="Device Offline Alert (minutes)" type="number" />
       <BaseInput v-model="alertEmailTo" label="Alert Email (critical only)" type="email" />
+      <BaseInput v-model="backupRetentionDays" label="Backup Retention (days)" type="number" />
       <BaseButton type="submit" :disabled="settings.saving">
         {{ settings.saving ? 'Saving…' : 'Save' }}
       </BaseButton>

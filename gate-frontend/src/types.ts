@@ -151,7 +151,7 @@ export interface AccessReportBucket {
 }
 
 export interface PopulationBucket {
-  label: string; inside: number; entries: number; exits: number;
+  label: string; inside: number | null; entries: number; exits: number;
 }
 
 export interface GateUtilization {
@@ -201,6 +201,7 @@ export interface SettingsRecord {
   alertRepeatWindowMinutes: number;
   alertOfflineMinutes: number;
   alertEmailTo: string;
+  backupRetentionDays: number;
 }
 
 export interface AlertRecord {
