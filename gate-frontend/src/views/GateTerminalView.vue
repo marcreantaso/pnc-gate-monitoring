@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import OverridePanel from '../components/gate/OverridePanel.vue';
 import { useCodeScanner } from '../composables/useCodeScanner';
 import { useFaceApi } from '../composables/useFaceApi';
@@ -36,12 +36,30 @@ const {
 const allUsers = ref<PersonRecord[]>([]);
 const selectedGate = computed(() => monitoring.gates.find((g) => g.id === terminal.gateId));
 
+let heartbeatTimer: number | undefined;
+
+function sendHeartbeat() {
+  void gateApi.terminalHeartbeat(terminal.gateId).catch(() => undefined);
+}
+
 onMounted(async () => {
-  allUsers.value = await gateApi.getUsers().catch(() => []);
+  sendHeartbeat();
+  heartbeatTimer = window.setInterval(sendHeartbeat, 15000);
+  allUsers.value = (await gateApi.getUsers().catch(() => null))?.users ?? [];
   await monitoring.refresh();
   if (monitoring.gates[0]) {
     terminal.gateId = monitoring.gates[0].id;
   }
+});
+
+watch(
+  () => terminal.gateId,
+  () => sendHeartbeat(),
+);
+
+onUnmounted(() => {
+  if (heartbeatTimer !== undefined) window.clearInterval(heartbeatTimer);
+  stopLiveness();
 });
 
 watch(

@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import CameraTile from '../components/cameras/CameraTile.vue';
 import { extractApiError, gateApi } from '../services/api';
-import { subscribeCameraEvents } from '../services/realtime';
+import { useRealtime } from '../composables/useRealtime';
 import { useGatesStore } from '../stores/gates';
 import type { CameraEventRecord, CameraRecord } from '../types';
 import { formatDateTime } from '../utils/datetime';
@@ -16,7 +16,14 @@ const gridSize = ref(4);
 const selectedIndex = ref(0);
 const isMobile = ref(false);
 let mobileQuery: MediaQueryList | undefined;
-let pollTimer: number | undefined;
+
+useRealtime({
+  events: [
+    { channel: 'cameras', event: '.camera.event' },
+    { channel: 'cameras', event: '.camera.status_changed' },
+  ],
+  onPoll: () => refresh(),
+});
 
 const name = ref('');
 const gateId = ref<number | null>(null);
@@ -125,12 +132,9 @@ onMounted(async () => {
   mobileQuery.addEventListener('change', (e) => { isMobile.value = e.matches; });
   await gatesStore.refresh();
   await refresh();
-  subscribeCameraEvents(() => void refresh());
-  pollTimer = window.setInterval(() => void refresh(), 15000);
 });
 
 onUnmounted(() => {
-  if (pollTimer !== undefined) window.clearInterval(pollTimer);
   mobileQuery?.removeEventListener('change', () => undefined);
 });
 </script>

@@ -14,6 +14,13 @@ class HeartbeatService
 
     public function record(Gate $gate, string $deviceType, string $deviceKey, string $status, array $details = []): GateHeartbeat
     {
+        $previous = GateHeartbeat::where('gate_id', $gate->id)
+            ->where('device_type', $deviceType)
+            ->where('device_key', $deviceKey)
+            ->first();
+        $previousStatus = $previous ? $this->effectiveStatus($previous) : 'unknown';
+        $previousGateOnline = $this->gateOnline($gate);
+
         $heartbeat = GateHeartbeat::updateOrCreate(
             ['gate_id' => $gate->id, 'device_type' => $deviceType, 'device_key' => $deviceKey],
             ['status' => $status, 'last_seen_at' => now(), 'details' => $details !== [] ? $details : null],
@@ -27,6 +34,8 @@ class HeartbeatService
                 'recorded_at' => now(),
             ]);
         }
+
+        $this->dispatchStatusEvents($gate, $deviceType, $deviceKey, $previousStatus, $previousGateOnline);
 
         return $heartbeat;
     }
@@ -48,9 +57,36 @@ class HeartbeatService
             ->first();
 
         $heartbeat = $controller
-            ?? GateHeartbeat::where('gate_id', $gate->id)->latest('last_seen_at')->first();
+            ?? GateHeartbeat::where('gate_id', $gate->id)
+                ->where('device_type', '!=', 'terminal')
+                ->latest('last_seen_at')
+                ->first();
 
         return $heartbeat !== null && $this->effectiveStatus($heartbeat) === 'online';
+    }
+
+    private function dispatchStatusEvents(Gate $gate, string $deviceType, string $deviceKey, string $previousStatus, bool $previousGateOnline): void
+    {
+        try {
+            if ($deviceType === 'camera') {
+                $current = GateHeartbeat::where('gate_id', $gate->id)
+                    ->where('device_type', 'camera')
+                    ->where('device_key', $deviceKey)
+                    ->first();
+                $status = $current ? $this->effectiveStatus($current) : 'unknown';
+                if ($status !== $previousStatus) {
+                    $camera = \App\Models\Camera::where('gateway_stream_key', $deviceKey)->first();
+                    \App\Events\CameraStatusChanged::dispatch($camera?->id, $gate->id, $deviceKey, $status);
+                }
+            }
+
+            $online = $this->gateOnline($gate);
+            if ($online !== $previousGateOnline) {
+                \App\Events\GateStatusChanged::dispatch($gate->id, $gate->name, $online, (bool) $gate->maintenance_mode);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     public function forGate(Gate $gate)

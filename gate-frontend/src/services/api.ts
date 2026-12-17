@@ -181,13 +181,14 @@ export const gateApi = {
     direction: Direction;
     credentialType: CredentialType;
     credentialValue: string;
+    idempotencyKey?: string;
   }): Promise<ScanResponse> {
     const { data } = await http.post<ScanResponse>('/api/gate/scan', {
       gate_id: payload.gateId,
       direction: payload.direction,
       credential_type: payload.credentialType,
       credential_value: payload.credentialValue,
-    });
+    }, payload.idempotencyKey ? { headers: { 'Idempotency-Key': payload.idempotencyKey } } : undefined);
     return data;
   },
 
@@ -334,6 +335,14 @@ export const gateApi = {
     });
   },
 
+  async terminalHeartbeat(gateId: number): Promise<void> {
+    await http.post(`/api/gates/${gateId}/heartbeats`, {
+      device_type: 'terminal',
+      device_key: 'gate-terminal-web',
+      status: 'online',
+    });
+  },
+
   async getCameras(): Promise<CameraRecord[]> {
     const { data } = await http.get<{ data: CameraRecord[] }>('/api/cameras');
     return data.data;
@@ -471,6 +480,7 @@ export const gateApi = {
     direction: Direction;
     embedding: number[];
     livenessPassed?: boolean;
+    idempotencyKey?: string;
   }): Promise<VerifyResponse> {
     const { data } = await http.post<VerifyResponse>('/api/gate/verify', {
       attempt_token: payload.attemptToken,
@@ -478,7 +488,7 @@ export const gateApi = {
       direction: payload.direction,
       embedding: payload.embedding,
       liveness_passed: payload.livenessPassed ?? false,
-    });
+    }, payload.idempotencyKey ? { headers: { 'Idempotency-Key': payload.idempotencyKey } } : undefined);
     return data;
   },
 

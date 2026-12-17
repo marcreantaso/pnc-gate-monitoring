@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { extractApiError, gateApi } from '../services/api';
-import { subscribeAlerts } from '../services/realtime';
 import type { AlertRecord } from '../types';
 
 export const useAlertsStore = defineStore('alerts', () => {
@@ -12,7 +11,6 @@ export const useAlertsStore = defineStore('alerts', () => {
   const total = ref(0);
   const loading = ref(false);
   const error = ref('');
-  let pollTimer: number | undefined;
 
   async function load(params?: { status?: string; severity?: string; page?: number }) {
     loading.value = true;
@@ -42,17 +40,6 @@ export const useAlertsStore = defineStore('alerts', () => {
     }
   }
 
-  function startLiveUpdates() {
-    subscribeAlerts(() => void refreshOpenCount());
-    stopPolling();
-    pollTimer = window.setInterval(() => void refreshOpenCount(), 30000);
-  }
-
-  function stopPolling() {
-    if (pollTimer !== undefined) window.clearInterval(pollTimer);
-    pollTimer = undefined;
-  }
-
   async function acknowledge(id: number) {
     error.value = '';
     try {
@@ -75,5 +62,5 @@ export const useAlertsStore = defineStore('alerts', () => {
     }
   }
 
-  return { items, openCount, page, lastPage, total, loading, error, load, acknowledge, resolve, startLiveUpdates, stopPolling, refreshOpenCount };
+  return { items, openCount, page, lastPage, total, loading, error, load, acknowledge, resolve, refreshOpenCount };
 });

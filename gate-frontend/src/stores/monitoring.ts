@@ -15,8 +15,6 @@ export const useMonitoringStore = defineStore('monitoring', () => {
   const total = ref(0);
   const error = ref('');
 
-  let pollTimer: number | undefined;
-
   async function refresh(filters?: {
     gateId?: string;
     direction?: string;
@@ -42,28 +40,6 @@ export const useMonitoringStore = defineStore('monitoring', () => {
       error.value = extractApiError(err, 'Failed to load monitoring data.');
     } finally {
       loading.value = false;
-    }
-  }
-
-  function startPolling(getFilters?: () => {
-    gateId?: string;
-    direction?: string;
-    decision?: string;
-    search?: string;
-    credentialType?: string;
-    dateFrom?: string;
-    dateTo?: string;
-  }) {
-    stopPolling();
-    pollTimer = window.setInterval(() => {
-      void refresh(getFilters?.());
-    }, 4000);
-  }
-
-  function stopPolling() {
-    if (pollTimer !== undefined) {
-      window.clearInterval(pollTimer);
-      pollTimer = undefined;
     }
   }
 
@@ -100,5 +76,5 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     URL.revokeObjectURL(url);
   }
 
-  return { insideCount, entriesToday, exitsToday, gates, logs, loading, page, lastPage, total, error, refresh, startPolling, stopPolling, exportCsv };
+  return { insideCount, entriesToday, exitsToday, gates, logs, loading, page, lastPage, total, error, refresh, exportCsv };
 });

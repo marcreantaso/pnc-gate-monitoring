@@ -60,6 +60,11 @@ class GatesController extends Controller
                 ? $request->string('maintenance_message')->toString()
                 : null,
         ]);
+        \App\Events\GateStatusChanged::dispatch(
+            $gate->id, $gate->name,
+            app(HeartbeatService::class)->gateOnline($gate),
+            (bool) $gate->maintenance_mode,
+        );
 
         return response()->json(['data' => new GateResource($gate)]);
     }

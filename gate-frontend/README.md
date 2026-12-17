@@ -28,8 +28,8 @@ composer install
 php artisan key:generate
 php artisan migrate --seed  # creates settings + one initial admin from SEED_ADMIN_* in .env (set SEED_ADMIN_PASSWORD first)
 php artisan serve           # API on http://localhost:8000
-php artisan queue:work      # gate commands (separate terminal)
-php artisan reverb:start    # optional WebSocket server (set REVERB_* + BROADCAST_CONNECTION=pusher)
+php artisan queue:work      # required: gate commands (separate terminal)
+php artisan reverb:start    # required for live updates: WebSocket server (set REVERB_* + BROADCAST_CONNECTION=pusher + VITE_REVERB_* in gate-frontend/.env; UI shows "Reconnecting…" and polls every 5s when it is stopped)
 npm run build               # from gate-frontend/
 ```
 

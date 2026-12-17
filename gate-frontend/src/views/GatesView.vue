@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { extractApiError, gateApi } from '../services/api';
 import GateAccessConfig from '../components/gates/GateAccessConfig.vue';
+import { useRealtime } from '../composables/useRealtime';
 import GateCard from '../components/gates/GateCard.vue';
 import GateHeartbeats from '../components/gates/GateHeartbeats.vue';
 import { useGatesStore } from '../stores/gates';
@@ -26,6 +27,11 @@ async function createGate() {
     creating.value = false;
   }
 }
+
+useRealtime({
+  events: [{ channel: 'gates', event: '.gate.status_changed' }],
+  onPoll: () => gates.refresh(),
+});
 
 onMounted(() => gates.refresh());
 </script>

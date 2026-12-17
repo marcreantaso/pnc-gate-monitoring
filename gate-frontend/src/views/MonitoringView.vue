@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { extractApiError, gateApi } from '../services/api';
+import { useRealtime } from '../composables/useRealtime';
 import { useMonitoringStore } from '../stores/monitoring';
 import type { AccessLogRecord } from '../types';
 import { formatDateTime } from '../utils/datetime';
@@ -44,13 +45,13 @@ watch([gateFilter, directionFilter, decisionFilter, search, credentialFilter, da
   void monitoring.refresh(currentFilters(), 1);
 });
 
-onMounted(async () => {
-  await monitoring.refresh(currentFilters());
-  monitoring.startPolling(currentFilters);
+useRealtime({
+  events: [{ channel: 'gates', event: '.access.decided' }],
+  onPoll: () => monitoring.refresh(currentFilters()),
 });
 
-onUnmounted(() => {
-  monitoring.stopPolling();
+onMounted(async () => {
+  await monitoring.refresh(currentFilters());
 });
 </script>
 

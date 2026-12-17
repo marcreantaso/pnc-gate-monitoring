@@ -4,6 +4,7 @@ import {
 } from 'chart.js';
 import { computed, onMounted } from 'vue';
 import { Bar } from 'vue-chartjs';
+import { useRealtime } from '../composables/useRealtime';
 import { useDashboardStore } from '../stores/dashboard';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
@@ -26,6 +27,11 @@ const hourlyData = computed(() => {
 });
 
 const chartOptions = { responsive: true, maintainAspectRatio: false };
+
+useRealtime({
+  events: [{ channel: 'gates', event: '.access.decided' }],
+  onPoll: () => dashboard.load(),
+});
 
 onMounted(() => dashboard.load());
 </script>

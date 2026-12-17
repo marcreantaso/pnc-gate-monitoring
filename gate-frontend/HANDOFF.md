@@ -1,40 +1,40 @@
 # Handoff
 - Date: 2026-12-17
-- Branch: `fix/remove-prototype-data`
-- Task: Phase 2 — remove/replace prototype items; every widget backed by MySQL APIs; simulator only behind SIMULATE_HARDWARE with visible tag.
-- Root cause: n/a (phase work). Audit found one true prototype (stored gate `online` flag), UTC-vs-Manila aggregate bucketing, 90s heartbeat threshold, and no default seeder chain.
+- Branch: `feat/realtime-data`
+- Task: Phase 3 — real-time data: save-then-broadcast events, terminal heartbeats (15s), scan idempotency, unified useRealtime with reconnect polling/refetch.
+- Root cause: n/a (phase work). Events existed for access/alerts/camera-events but no gate/camera status events, no idempotency, no terminal heartbeat sender, no reconnect state/refetch.
 
 ## Files changed
 
-- Seeders: `ProductionSeeder` (reference only — Main/Back Gate records, settings defaults, env-based initial admin) now runs via new default `DatabaseSeeder`; old `GateSystemSeeder` removed. `demo:seed` artisan command creates clearly-marked demo students/camera via `UserFactory` and refuses in production; factories/Faker confined to tests + demo command.
-- Simulator restored behind flag: `SimulatedGateController` + `gates:simulate-heartbeats` (refuses unless `SIMULATE_HARDWARE=true`, .env.example default false); provider binds simulated only then; UI shows Simulated tag/option and Record Simulated button again.
-- Gate status derived from heartbeats: `GateResource.online` + dashboard `activeGates` use `HeartbeatService::gateOnline()` (controller heartbeat preferred, **45s** stale threshold). `POST /gates` already existed from polish.
-- Aggregates: `ReportService` today/hour/day buckets computed in Asia/Manila over UTC-stored timestamps (PHP-side conversion); zero-filled buckets retained.
-- Pagination: monitoring logs, people list, alerts, security-logs (`page`/`per_page` + meta; frontend pagers). Dates formatted Asia/Manila via shared helper. Loading/empty states (Monitoring, Enrollment), busy-disabled submits (Gates card, Cameras), aria-labels + focus borders on raw inputs, Reports empty texts.
-- Dispatch safety: failed gate-command dispatch no longer breaks a granted decision response (job status/retry unchanged).
+- Backend: migration `000010` (`idempotency_keys`); `IdempotencyService` (completed responses replayed, RETRY not stored); scan/verify wired through it in `GateTerminalController` (per-user key). New `GateStatusChanged`/`CameraStatusChanged` events dispatched from `HeartbeatService` only when effective status flips (and on maintenance toggle); saved-then-broadcast ordering preserved (access events already afterCommit).
+- Terminal heartbeat: `terminal` device type allowed; Gate Terminal page POSTs every 15s and on gate change; terminal heartbeats excluded from gate-online derivation.
+- Frontend: `services/realtime.ts` rewritten as a registry (single Echo, subscribe/unsubscribe, connection status); new `useRealtime` composable (live → refetch on event; reconnecting/unavailable → poll every 5s; refetch on reconnect; tracks last event id); wired into Dashboard, Monitoring, Gates, Cameras views and the alerts bell (App) with a “Reconnecting…” pill under the topbar. Monitoring/alerts stores’ own polling removed. Terminal store generates scan/verify idempotency keys (reused on in-attempt retries, cleared on reset); API sends `Idempotency-Key` header.
+- Docs: README now lists `queue:work` and `reverb:start` as required processes. Simulator remains flag-gated (`SIMULATE_HARDWARE`, default off) from Phase 2.
 
 ## Verification results
 
-- PHP lint OK (deleted-file lines excluded). `db:seed` now runs ProductionSeeder (gates/students counts unchanged on dev DB). `gates:simulate-heartbeats` correctly refuses with flag off.
-- HTTP smoke: gates list shows derived `online=false` (no fresh heartbeats — honest), dashboard aggregates 200, pagination meta correct on monitoring/users/alerts.
-- Pest: 16 passed (MySQL, DB backed up beforehand and restored; audit chain OK 123 rows). Vitest: 11 passed. Frontend build+lint pass.
-- Step-1 grep rerun (production paths): only legitimate `samples` counts, the `SIMULATE_HARDWARE`-gated simulator, and test fixtures remain.
+- PHP lint OK; migration applied on dev MySQL. Pest: 19 passed incl. new RealtimeIdempotency tests (scan replay same token + single audit row; verify replay single access log; gate-status event only on flip). DB backed up before Pest and restored (audit chain OK, 129 rows).
+- Vitest: 12 passed incl. new useRealtime fallback test (polls 5s when unavailable, stops cleanly). Frontend build+lint pass.
+- Headless Chromium: login page renders on fresh servers (both running, 200s, no console errors).
+- Simulator grep: only flag-gated simulator + UI tag remain intentionally.
 
 ## Open issues
 
-- Phase 3 gaps remain: no `GateStatusChanged`/`CameraStatusChanged` events, no terminal 15s heartbeat sender, no idempotency keys, no unified `useRealtime` composable/reconnect state/last-id refetch; Reverb server still not run live.
-- Population history is still estimated backwards from current presence + granted flow (no presence snapshots yet).
-- Real gate driver remains an unconfigured stub (fails loudly = `failed` command status); no real hardware tested.
-- Phase 4 purge candidates (from Phase 1 queries) untouched pending approval + backup.
+- Reverb server not run live in verification (needs REVERB_APP_* keys + `php artisan reverb:start`); socket path verified by unit/e2e logic only, polling fallback is the default in dev.
+- Refetch-on-reconnect replays current DB state via store loads (last event id tracked but endpoints not yet `after_id`-filtered).
+- Phase 4 purge still pending user approval of the Phase 1 candidate list (backup first).
+- Population history still flow-estimated (no presence snapshots).
 
 ## Next step
 
-Proceed with Phase 3 (real-time data) after approval.
+Proceed with Phase 4 (database cleanup) only after backup confirmation; do not run purge without explicit approval.
 
 ## Commands to run
 
 ```bash
-php artisan migrate --seed
+php artisan migrate
+php artisan reverb:start   # terminal A (required for live updates)
+php artisan queue:work     # terminal B (required for gate commands)
 php artisan audit:verify
 npm --prefix gate-frontend test && npm --prefix gate-frontend run build
 ```

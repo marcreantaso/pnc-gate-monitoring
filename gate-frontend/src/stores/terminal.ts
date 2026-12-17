@@ -13,6 +13,14 @@ export const useTerminalStore = defineStore('terminal', () => {
   const credentialValue = ref('');
   const attemptToken = ref('');
   const livenessRequired = ref(false);
+  const scanKey = ref('');
+  const verifyKey = ref('');
+
+  function newKey(): string {
+    return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `key-${Date.now()}-${Math.floor(performance.now())}`;
+  }
   const scannedPerson = ref<PersonRecord | null>(null);
   const result = ref<VerifyResponse | null>(null);
   const errorMessage = ref('');
@@ -21,6 +29,8 @@ export const useTerminalStore = defineStore('terminal', () => {
   function reset() {
     phase.value = 'SCAN';
     livenessRequired.value = false;
+    scanKey.value = '';
+    verifyKey.value = '';
     attemptToken.value = '';
     scannedPerson.value = null;
     result.value = null;
@@ -36,11 +46,13 @@ export const useTerminalStore = defineStore('terminal', () => {
     busy.value = true;
     errorMessage.value = '';
     try {
+      if (!scanKey.value) scanKey.value = newKey();
       const res = await gateApi.scanGate({
         gateId: gateId.value,
         direction: direction.value,
         credentialType: credentialType.value,
         credentialValue: value,
+        idempotencyKey: scanKey.value,
       });
       attemptToken.value = res.attemptToken;
       livenessRequired.value = res.livenessRequired;
@@ -64,12 +76,14 @@ export const useTerminalStore = defineStore('terminal', () => {
     busy.value = true;
     errorMessage.value = '';
     try {
+      if (!verifyKey.value) verifyKey.value = newKey();
       const res = await gateApi.verifyGate({
         attemptToken: attemptToken.value,
         gateId: gateId.value,
         direction: direction.value,
         embedding,
         livenessPassed,
+        idempotencyKey: verifyKey.value,
       });
       result.value = res;
       if (res.decision === 'RETRY') {

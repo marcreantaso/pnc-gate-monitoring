@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppSidebar from './components/layout/AppSidebar.vue';
 import AppTopbar from './components/layout/AppTopbar.vue';
+import { useRealtime } from './composables/useRealtime';
 import { useAlertsStore } from './stores/alerts';
 import { useAuthStore } from './stores/auth';
 
@@ -32,13 +33,16 @@ watch(
   },
 );
 
+const { status: realtimeStatus } = useRealtime({
+  events: [{ channel: 'alerts', event: '.alert.raised' }],
+  onPoll: () => (auth.user ? alerts.refreshOpenCount() : undefined),
+});
+
 onMounted(() => {
   if (auth.user) {
     void alerts.refreshOpenCount();
-    alerts.startLiveUpdates();
   }
 });
-onUnmounted(() => alerts.stopPolling());
 </script>
 
 <template>
@@ -48,6 +52,14 @@ onUnmounted(() => alerts.stopPolling());
       : 'min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]'"
   >
     <AppTopbar v-if="auth.user" @toggle-sidebar="toggleSidebar" />
+
+    <div
+      v-if="auth.user && realtimeStatus === 'reconnecting'"
+      class="shrink-0 border-b border-[var(--border)] bg-[var(--surface-2)] px-4 py-1.5 text-center text-xs font-semibold text-[var(--warning)]"
+      role="status"
+    >
+      Reconnecting…
+    </div>
 
     <div v-if="auth.user" class="flex flex-1 min-h-0">
       <AppSidebar :collapsed="sidebarCollapsed" :mobile-open="mobileSidebarOpen" />
