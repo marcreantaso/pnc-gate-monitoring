@@ -10,7 +10,7 @@ withDefaults(defineProps<{ size?: 'md' | 'lg' }>(), { size: 'md' });
       :class="['object-contain shrink-0', size === 'lg' ? 'h-10 w-10' : 'h-8 w-8']"
     />
     <span :class="['font-extrabold tracking-tight text-[var(--text)]', size === 'lg' ? 'text-lg' : 'text-sm']">
-      <span class="text-[var(--brand-300)]">PnCGA</span>
+      <span class="font-serif italic font-black tracking-normal text-[var(--brand-300)]" style="font-family: 'Times New Roman', Times, serif;">𝑷𝒏𝑪𝑮𝑨</span>
       <span class="mx-1.5 text-[var(--text-muted)] font-normal">-</span>
       <span>PnC Gate Access</span>
     </span>
