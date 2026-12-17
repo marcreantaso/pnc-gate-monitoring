@@ -83,6 +83,13 @@ mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USERNAME" -p "$DB_DATABASE" < backup-$
 php artisan migrate --force   # after restore, apply any newer migrations
 ```
 
+Remove prototype/smoke rows (dry-run by default; deletes only with `--force`, never reference data or `security_logs`):
+
+```bash
+php artisan data:purge-prototype           # dry run: prints per-table counts, deletes nothing
+php artisan data:purge-prototype --force   # delete, in one transaction — only after a verified backup
+```
+
 ## Security checklist
 
 - Set a strong `SEED_ADMIN_PASSWORD` in `.env` before first seeding and change the initial admin password after first login.
