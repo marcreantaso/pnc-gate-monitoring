@@ -80,13 +80,13 @@ class ReportService
                 if (!isset($buckets[$label])) {
                     continue;
                 }
-                if ($row->direction === GateDirection::In->value && $row->decision === AccessDecision::Granted->value) {
+                if ($row->direction === GateDirection::In && $row->decision === AccessDecision::Granted) {
                     $buckets[$label]['entries']++;
                 }
-                if ($row->direction === GateDirection::Out->value && $row->decision === AccessDecision::Granted->value) {
+                if ($row->direction === GateDirection::Out && $row->decision === AccessDecision::Granted) {
                     $buckets[$label]['exits']++;
                 }
-                if ($row->decision === AccessDecision::Granted->value) {
+                if ($row->decision === AccessDecision::Granted) {
                     $buckets[$label]['granted']++;
                 } else {
                     $buckets[$label]['denied']++;

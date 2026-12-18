@@ -1,14 +1,22 @@
 <script setup lang="ts">
+import { VisAxis, VisStackedBar, VisStackedBarSelectors, VisXYContainer } from '@unovis/vue';
 import {
-  BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, LineElement,
+  CategoryScale, Chart as ChartJS, Legend, LinearScale, LineElement,
   PointElement, Tooltip,
 } from 'chart.js';
 import { computed, onMounted, ref, watch } from 'vue';
-import { Bar, Line } from 'vue-chartjs';
+import { Line } from 'vue-chartjs';
+import {
+  ChartContainer,
+  ChartCrosshair,
+  ChartTooltipContent,
+  componentToString,
+  type ChartConfig,
+} from '../components/ui/chart';
 import { extractApiError, gateApi } from '../services/api';
 import { useReportsStore } from '../stores/reports';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, LineElement, PointElement, Tooltip, Legend);
 
 const reports = useReportsStore();
 const exportReport = ref('access');
@@ -19,13 +27,74 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
 }
 
-const accessData = computed(() => ({
-  labels: reports.access.map((b) => b.label),
-  datasets: [
-    { label: 'Granted', data: reports.access.map((b) => b.granted), backgroundColor: token('--brand-500') },
-    { label: 'Denied', data: reports.access.map((b) => b.denied), backgroundColor: token('--danger') },
-  ],
-}));
+interface AccessRow {
+  idx: number;
+  label: string;
+  entries: number;
+  exits: number;
+  granted: number;
+  denied: number;
+}
+
+type AccessSeriesKey = 'granted' | 'denied';
+
+const accessRows = computed<AccessRow[]>(() =>
+  reports.access.map((b, idx) => ({ idx, ...b })),
+);
+
+const accessChartConfig = {
+  granted: { label: 'Granted', color: 'var(--chart-1)' },
+  denied: { label: 'Denied', color: 'var(--chart-5)' },
+} satisfies ChartConfig;
+
+const accessSeries: { key: AccessSeriesKey; label: string }[] = [
+  { key: 'granted', label: 'Granted' },
+  { key: 'denied', label: 'Denied' },
+];
+
+const accessVisible = ref<Record<AccessSeriesKey, boolean>>({ granted: true, denied: true });
+
+function toggleAccessSeries(key: AccessSeriesKey) {
+  const other: AccessSeriesKey = key === 'granted' ? 'denied' : 'granted';
+  if (!accessVisible.value[other]) return;
+  accessVisible.value = { ...accessVisible.value, [key]: !accessVisible.value[key] };
+}
+
+const x = (d: AccessRow) => d.idx;
+const yGranted = (d: AccessRow) => d.granted;
+const yDenied = (d: AccessRow) => d.denied;
+
+const accessYAccessors = computed(() => [
+  ...(accessVisible.value.granted ? [yGranted] : []),
+  ...(accessVisible.value.denied ? [yDenied] : []),
+]);
+const accessSeriesColors = computed(() => [
+  ...(accessVisible.value.granted ? [accessChartConfig.granted.color] : []),
+  ...(accessVisible.value.denied ? [accessChartConfig.denied.color] : []),
+]);
+
+const accessTickFormat = (v: number) => {
+  const step = Math.max(1, Math.ceil(accessRows.value.length / 8));
+  return v % step === 0 ? accessRows.value[v]?.label ?? '' : '';
+};
+
+const selectedIdx = ref<number | null>(null);
+const selectedBucket = computed(() =>
+  selectedIdx.value === null ? null : accessRows.value[selectedIdx.value] ?? null,
+);
+
+const accessBarEvents = {
+  [VisStackedBarSelectors.bar]: {
+    click: (d: { datum: AccessRow }) => {
+      selectedIdx.value = selectedIdx.value === d.datum.idx ? null : d.datum.idx;
+    },
+  },
+};
+
+const accessTooltip = componentToString(accessChartConfig, ChartTooltipContent, {
+  indicator: 'line',
+  labelFormatter: (value: number | Date) => accessRows.value[Number(value)]?.label ?? String(value),
+});
 
 const populationData = computed(() => ({
   labels: reports.population.map((b) => b.label),
@@ -86,8 +155,48 @@ onMounted(() => reports.load());
 
     <template v-if="!reports.loading">
       <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-        <h2 class="text-sm font-bold text-[var(--text)] mb-3">Access</h2>
-        <div class="h-64"><Bar :data="accessData" :options="chartOptions" /></div>
+        <div class="mb-3 flex flex-row items-start justify-between gap-3">
+          <h2 class="text-sm font-bold text-[var(--text)]">Access</h2>
+          <div class="flex shrink-0 items-center gap-2">
+            <button
+              v-for="s in accessSeries"
+              :key="s.key"
+              type="button"
+              :aria-pressed="accessVisible[s.key]"
+              :class="[
+                'flex items-center gap-1.5 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider transition-opacity cursor-pointer',
+                accessVisible[s.key] ? 'opacity-100' : 'opacity-40',
+              ]"
+              @click="toggleAccessSeries(s.key)"
+            >
+              <span class="h-2 w-2 rounded-xs" :style="{ backgroundColor: accessChartConfig[s.key].color }" />
+              {{ s.label }}
+            </button>
+          </div>
+        </div>
+        <p v-if="!accessRows.length" class="text-xs text-[var(--text-muted)]">No access data.</p>
+        <template v-else>
+          <ChartContainer :config="accessChartConfig" class="aspect-auto h-64 w-full" cursor>
+            <VisXYContainer :data="accessRows" :margin="{ left: 4, right: 8, top: 8, bottom: 0 }">
+              <VisStackedBar
+                :x="x"
+                :y="accessYAccessors"
+                :color="accessSeriesColors"
+                :rounded-corners="3"
+                :bar-padding="0.25"
+                cursor="pointer"
+                :events="accessBarEvents"
+              />
+              <VisAxis type="x" :tick-format="accessTickFormat" :grid-line="false" />
+              <VisAxis type="y" :grid-line="true" />
+              <ChartCrosshair :x="x" :template="accessTooltip" :color="accessSeriesColors" :y="[yGranted, yDenied]" />
+            </VisXYContainer>
+          </ChartContainer>
+          <p v-if="selectedBucket" class="mt-2 flex items-center gap-2 text-xs text-[var(--text-muted)]">
+            <span>{{ selectedBucket.label }} · Granted {{ selectedBucket.granted }} · Denied {{ selectedBucket.denied }}</span>
+            <button type="button" class="font-bold text-[var(--text)] cursor-pointer" @click="selectedIdx = null">✕</button>
+          </p>
+        </template>
       </section>
 
       <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
