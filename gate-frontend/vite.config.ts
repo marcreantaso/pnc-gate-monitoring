@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
+import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
 const hmrDisabled = process.env.PORT === '3000' || process.env.DISABLE_HMR === 'true';
@@ -47,7 +48,13 @@ export class ErrorOverlay {}
 
 export default defineConfig({
   plugins: [vue(), tailwindcss(), disableClientWebSocketPlugin()],
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
   server: {
+    host: true,
     port: Number(process.env.PORT) || 5173,
     strictPort: true,
     allowedHosts: true,

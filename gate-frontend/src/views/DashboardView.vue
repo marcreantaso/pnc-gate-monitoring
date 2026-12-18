@@ -1,32 +1,123 @@
 <script setup lang="ts">
+import { VisAxis, VisStackedBar, VisStackedBarSelectors, VisXYContainer } from '@unovis/vue';
+import { computed, onMounted, ref } from 'vue';
 import {
-  BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip,
-} from 'chart.js';
-import { computed, onMounted } from 'vue';
-import { Bar } from 'vue-chartjs';
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '../components/ui/card';
+import {
+  ChartContainer,
+  ChartCrosshair,
+  ChartTooltipContent,
+  componentToString,
+  type ChartConfig,
+} from '../components/ui/chart';
 import { useRealtime } from '../composables/useRealtime';
 import { useDashboardStore } from '../stores/dashboard';
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
-
 const dashboard = useDashboardStore();
 
-function token(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888';
+interface FlowRow {
+  idx: number;
+  hour: string;
+  entries: number;
+  exits: number;
 }
 
-const hourlyData = computed(() => {
-  const rows = dashboard.summary?.entriesPerHour ?? [];
-  return {
-    labels: rows.map((r) => r.hour),
-    datasets: [
-      { label: 'Entries', data: rows.map((r) => r.entries), backgroundColor: token('--brand-500') },
-      { label: 'Exits', data: rows.map((r) => r.exits), backgroundColor: token('--brand-300') },
-    ],
-  };
+type SeriesKey = 'entries' | 'exits';
+
+const rows = computed<FlowRow[]>(() =>
+  (dashboard.summary?.entriesPerHour ?? []).map((r, idx) => ({ idx, ...r })),
+);
+
+const chartConfig = {
+  entries: { label: 'Entries', color: 'var(--chart-1)' },
+  exits: { label: 'Exits', color: 'var(--chart-2)' },
+} satisfies ChartConfig;
+
+const series: { key: SeriesKey; label: string }[] = [
+  { key: 'entries', label: 'Entries' },
+  { key: 'exits', label: 'Exits' },
+];
+
+const visible = ref<Record<SeriesKey, boolean>>({ entries: true, exits: true });
+
+function toggleSeries(key: SeriesKey) {
+  const other: SeriesKey = key === 'entries' ? 'exits' : 'entries';
+  if (!visible.value[other]) return;
+  visible.value = { ...visible.value, [key]: !visible.value[key] };
+}
+
+const x = (d: FlowRow) => d.idx;
+const yEntries = (d: FlowRow) => d.entries;
+const yExits = (d: FlowRow) => d.exits;
+
+const yAccessors = computed(() => [
+  ...(visible.value.entries ? [yEntries] : []),
+  ...(visible.value.exits ? [yExits] : []),
+]);
+const seriesColors = computed(() => [
+  ...(visible.value.entries ? [chartConfig.entries.color] : []),
+  ...(visible.value.exits ? [chartConfig.exits.color] : []),
+]);
+
+const xTickFormat = (v: number) => (v % 4 === 0 ? rows.value[v]?.hour ?? '' : '');
+
+const selectedHour = ref<string | null>(null);
+
+const barEvents = {
+  [VisStackedBarSelectors.bar]: {
+    click: (d: { datum: FlowRow }) => {
+      selectedHour.value = selectedHour.value === d.datum.hour ? null : d.datum.hour;
+    },
+  },
+};
+
+const tooltipTemplate = componentToString(chartConfig, ChartTooltipContent, {
+  indicator: 'line',
+  labelFormatter: (value: number | Date) => rows.value[Number(value)]?.hour ?? String(value),
 });
 
-const chartOptions = { responsive: true, maintainAspectRatio: false };
+const manilaHourFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Manila',
+  hour: '2-digit',
+  hour12: false,
+});
+
+function manilaHourLabel(value: string | null): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return `${manilaHourFormatter.format(date)}:00`;
+}
+
+const transactions = computed(() => {
+  const list = dashboard.summary?.recentTransactions ?? [];
+  if (!selectedHour.value) return list;
+  return list.filter((t) => manilaHourLabel(t.scannedAt) === selectedHour.value);
+});
+
+const stats = computed(() => {
+  const s = dashboard.summary;
+  if (!s) return [];
+  return [
+    { label: 'Inside Campus', value: String(s.insideCount), tone: 'text-[var(--success)]', sub: '' },
+    { label: 'Entries Today', value: String(s.entriesToday), tone: 'text-[var(--text)]', sub: '' },
+    { label: 'Exits Today', value: String(s.exitsToday), tone: 'text-[var(--text)]', sub: '' },
+    { label: 'Failed Today', value: String(s.failedToday), tone: 'text-[var(--danger)]', sub: '' },
+    { label: 'Active Gates', value: `${s.activeGates}/${s.totalGates}`, tone: 'text-[var(--text)]', sub: '' },
+    {
+      label: 'Camera Availability',
+      value: `${s.cameraAvailability.percent}%`,
+      tone: 'text-[var(--text)]',
+      sub: `${s.cameraAvailability.online}/${s.cameraAvailability.total} online`,
+    },
+    { label: 'Open Alerts', value: String(s.openAlerts), tone: 'text-[var(--warning)]', sub: '' },
+  ];
+});
 
 useRealtime({
   events: [{ channel: 'gates', event: '.access.decided' }],
@@ -44,52 +135,84 @@ onMounted(() => dashboard.load());
 
     <template v-else-if="dashboard.summary">
       <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p class="text-xs text-[var(--text-muted)]">Inside Campus</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--success)]">{{ dashboard.summary.insideCount }}</p>
-        </div>
-        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p class="text-xs text-[var(--text-muted)]">Entries Today</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ dashboard.summary.entriesToday }}</p>
-        </div>
-        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p class="text-xs text-[var(--text-muted)]">Exits Today</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ dashboard.summary.exitsToday }}</p>
-        </div>
-        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p class="text-xs text-[var(--text-muted)]">Failed Today</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--danger)]">{{ dashboard.summary.failedToday }}</p>
-        </div>
-        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p class="text-xs text-[var(--text-muted)]">Active Gates</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ dashboard.summary.activeGates }}/{{ dashboard.summary.totalGates }}</p>
-        </div>
-        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p class="text-xs text-[var(--text-muted)]">Camera Availability</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ dashboard.summary.cameraAvailability.percent }}%</p>
-          <p class="text-xs text-[var(--text-muted)]">{{ dashboard.summary.cameraAvailability.online }}/{{ dashboard.summary.cameraAvailability.total }} online</p>
-        </div>
-        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-          <p class="text-xs text-[var(--text-muted)]">Open Alerts</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--warning)]">{{ dashboard.summary.openAlerts }}</p>
-        </div>
+        <Card v-for="stat in stats" :key="stat.label">
+          <CardContent class="px-5">
+            <p class="text-xs text-[var(--text-muted)]">{{ stat.label }}</p>
+            <p :class="['mt-2 text-3xl font-extrabold tabular-nums', stat.tone]">{{ stat.value }}</p>
+            <p v-if="stat.sub" class="text-xs text-[var(--text-muted)]">{{ stat.sub }}</p>
+          </CardContent>
+        </Card>
       </section>
 
-      <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
-        <h2 class="text-sm font-bold text-[var(--text)] mb-3">Entries &amp; Exits Today</h2>
-        <div class="h-64">
-          <Bar :data="hourlyData" :options="chartOptions" />
-        </div>
-      </section>
+      <Card>
+        <CardHeader class="flex flex-row items-start justify-between gap-3">
+          <div class="space-y-1">
+            <CardTitle class="text-sm font-bold">Entries &amp; Exits Today</CardTitle>
+            <CardDescription>Hourly flow across all gates · click a bar to filter transactions</CardDescription>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <button
+              v-for="s in series"
+              :key="s.key"
+              type="button"
+              :aria-pressed="visible[s.key]"
+              :class="[
+                'flex items-center gap-1.5 rounded-full border border-[var(--border)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider transition-opacity cursor-pointer',
+                visible[s.key] ? 'opacity-100' : 'opacity-40',
+              ]"
+              @click="toggleSeries(s.key)"
+            >
+              <span class="h-2 w-2 rounded-xs" :style="{ backgroundColor: chartConfig[s.key].color }" />
+              {{ s.label }}
+            </button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <ChartContainer :config="chartConfig" class="aspect-auto h-64 w-full" cursor>
+            <VisXYContainer :data="rows" :margin="{ left: 4, right: 8, top: 8, bottom: 0 }">
+              <VisStackedBar
+                :x="x"
+                :y="yAccessors"
+                :color="seriesColors"
+                :rounded-corners="3"
+                :bar-padding="0.25"
+                cursor="pointer"
+                :events="barEvents"
+              />
+              <VisAxis type="x" :tick-format="xTickFormat" :grid-line="false" />
+              <VisAxis type="y" :grid-line="true" />
+              <ChartCrosshair :x="x" :template="tooltipTemplate" :color="seriesColors" :y="[yEntries, yExits]" />
+            </VisXYContainer>
+          </ChartContainer>
+        </CardContent>
+      </Card>
 
-      <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2">
-        <h2 class="text-sm font-bold text-[var(--text)]">Recent Transactions</h2>
-        <p v-if="!dashboard.summary.recentTransactions.length" class="text-xs text-[var(--text-muted)]">No transactions.</p>
-        <div v-for="t in dashboard.summary.recentTransactions" :key="t.id" class="flex items-center justify-between rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">
-          <span><strong class="text-[var(--text)]">{{ t.personName }}</strong> <span class="font-mono-tabular text-[var(--text-muted)]">{{ t.displayId }}</span> · {{ t.gateName }} · {{ t.direction }}</span>
-          <span :class="['font-bold uppercase', t.decision === 'GRANTED' ? 'text-[var(--success)]' : 'text-[var(--danger)]']">{{ t.decision }}</span>
-        </div>
-      </section>
+      <Card>
+        <CardHeader class="flex flex-row items-center justify-between gap-3">
+          <CardTitle class="text-sm font-bold">Recent Transactions</CardTitle>
+          <button
+            v-if="selectedHour"
+            type="button"
+            class="rounded-full border border-[var(--pill-border)] bg-[var(--pill-bg)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[var(--pill-text)] cursor-pointer"
+            @click="selectedHour = null"
+          >
+            Filtered: {{ selectedHour }} ✕
+          </button>
+        </CardHeader>
+        <CardContent class="space-y-2">
+          <p v-if="!transactions.length" class="text-xs text-[var(--text-muted)]">
+            No transactions{{ selectedHour ? ` in ${selectedHour}` : '' }}.
+          </p>
+          <div
+            v-for="t in transactions"
+            :key="t.id"
+            class="flex items-center justify-between rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs"
+          >
+            <span><strong class="text-[var(--text)]">{{ t.personName }}</strong> <span class="font-mono-tabular text-[var(--text-muted)]">{{ t.displayId }}</span> · {{ t.gateName }} · {{ t.direction }}</span>
+            <span :class="['font-bold uppercase', t.decision === 'GRANTED' ? 'text-[var(--success)]' : 'text-[var(--danger)]']">{{ t.decision }}</span>
+          </div>
+        </CardContent>
+      </Card>
     </template>
   </div>
 </template>

@@ -1,5 +1,6 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
+import { API_BASE_URL } from './api';
 
 export type RealtimeStatus = 'live' | 'reconnecting' | 'unavailable';
 export type RealtimeCallback = (payload: { id?: number }) => void;
@@ -78,7 +79,7 @@ function ensureEcho(): EchoInstance | null {
 
   (window as unknown as { Pusher: typeof Pusher }).Pusher = Pusher;
   setStatus('reconnecting');
-  const authEndpoint = `${import.meta.env.VITE_API_BASE_URL || ''}/broadcasting/auth`;
+  const authEndpoint = `${API_BASE_URL}/broadcasting/auth`;
   echo = new Echo({
     broadcaster: 'reverb',
     key: import.meta.env.VITE_REVERB_APP_KEY,
@@ -110,7 +111,7 @@ function ensureEcho(): EchoInstance | null {
         }
       },
     },
-    wsHost: import.meta.env.VITE_REVERB_HOST || 'localhost',
+    wsHost: import.meta.env.VITE_REVERB_HOST || window.location.hostname,
     wsPort: Number(import.meta.env.VITE_REVERB_PORT || 8080),
     wssPort: Number(import.meta.env.VITE_REVERB_PORT || 8080),
     forceTLS: import.meta.env.VITE_REVERB_SCHEME === 'https',

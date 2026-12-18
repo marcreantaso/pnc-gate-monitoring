@@ -52,7 +52,7 @@ function isActive(to: string): boolean {
       </template>
     </div>
 
-    <nav class="flex-1 overflow-y-auto py-3 px-2 space-y-1">
+    <nav class="flex-1 overflow-y-auto no-scrollbar py-3 px-2 space-y-1">
       <RouterLink
         v-for="item in visibleItems"
         :key="item.to"

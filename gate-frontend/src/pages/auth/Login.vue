@@ -30,14 +30,16 @@ async function submit() {
       <HeroPanel />
     </template>
 
+    <template #corner>
+      <ThemeToggle :show-label="false" class="absolute right-4 top-4 h-7! w-7!" />
+    </template>
+
     <form class="flex flex-col" @submit.prevent="submit">
-      <div class="mb-[28px] rounded-lg bg-[var(--logo-surface)] px-2 py-1.5">
-        <img
-          :src="resolvedTheme === 'light' ? '/images/uc-logo-light.png' : '/images/uc-logo.png'"
-          alt="University of Cabuyao"
-          class="w-full h-auto object-contain"
-        />
-      </div>
+      <img
+        :src="resolvedTheme === 'light' ? '/images/uc-logo-light.png' : '/images/uc-logo.png'"
+        alt="University of Cabuyao"
+        class="mb-[28px] w-full h-auto object-contain"
+      />
 
       <div class="mb-[24px] text-center">
         <p class="text-[21px] font-extrabold leading-tight tracking-tight text-[var(--text)] whitespace-nowrap">
@@ -50,7 +52,7 @@ async function submit() {
         </p>
       </div>
 
-      <div class="mb-[56px] flex h-[58px] w-full items-center justify-center rounded-full border border-[var(--pill-border)] bg-[var(--pill-bg)] text-[18px] font-semibold uppercase text-[var(--pill-text)]">
+      <div class="mb-[10px] inline-flex items-center self-center rounded-full border border-[var(--pill-border)] bg-[var(--pill-bg)] px-4 py-1.5 text-[18px] font-semibold uppercase text-[var(--pill-text)]">
         ADMIN LOGIN
       </div>
 
@@ -80,11 +82,10 @@ async function submit() {
         </a>
       </div>
 
-      <div class="flex items-center justify-between gap-3">
-        <BaseButton type="submit" :disabled="auth.loading">
+      <div class="flex">
+        <BaseButton type="submit" :disabled="auth.loading" class="w-full!">
           {{ auth.loading ? 'SIGNING IN' : 'LOGIN' }}
         </BaseButton>
-        <ThemeToggle />
       </div>
     </form>
   </AuthLayout>
