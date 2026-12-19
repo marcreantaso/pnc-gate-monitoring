@@ -1,38 +1,36 @@
 # Handoff
-- Date: 2026-12-17
-- Branch: `feat/realtime-data`
-- Task: Phase 3/5 real-time data — status events, idempotent scans, terminal heartbeats, unified useRealtime, reconnect catch-up.
-- Root cause: n/a. Prior gaps: no gate/camera status events, no idempotency, no terminal heartbeat sender, no reconnect state; and Echo private-channel auth silently failed (relative auth endpoint + no CSRF header).
+- Date: 2026-12-20
+- Branch: `fix/realtime-connection` (from `main` @ `5cd6ce5`, stack already merged)
+- Task: Fix “Reconnecting…” banner + Active Gates 0/2 / Camera Availability 0% (approved Phase 5).
+
+## Root cause
+Frontend had no `VITE_REVERB_*` in `gate-frontend/.env` (Echo never created, status stuck on `reconnecting` forever); Reverb wasn’t running; backend default broadcast driver was `log` with no `reverb` connection. Gates 0/2 was a correct zero (no fresh heartbeats); Camera 0% was `0/0` rendered as a real percentage.
 
 ## Files changed
+- `gate-backend/config/broadcasting.php` — added `reverb` connection (pusher driver, existing `REVERB_*` options). `.env.example`: `BROADCAST_CONNECTION=reverb`.
+- `gate-backend/app/Services/HeartbeatService.php` — `Cache::forget('dashboard.summary')` on record.
+- `gate-frontend/src/services/realtime.ts` — statuses `connecting`/`offline` added; missing key → `offline` immediately; socket failure → `offline` after 15s + one console warning with reason; `enableRealtime()`/`disableRealtime()` gate Echo on auth; callbacks register before Echo exists; no double-attach on recreate.
+- `gate-frontend/src/composables/useRealtime.ts` — unavailable → `offline` (polls 5s); polling on connecting/reconnecting/offline.
+- `gate-frontend/src/App.vue` — banner same styling: `Reconnecting…` only while retrying, then “Live updates off. Refreshing every 5 seconds.”; watches `auth.user` to enable/disconnect realtime.
+- `gate-frontend/src/views/DashboardView.vue` — subscribes to `.gate.status_changed` + `.camera.status_changed`; camera card shows “No cameras” when `total === 0`.
+- `gate-frontend/tests/useRealtime.test.ts` — offline/polling/live-refetch cases. `README.md` — required processes incl. `queue:work --sleep=1`.
+- Local only (gitignored): `gate-frontend/.env` got matching `VITE_REVERB_*`; backend `.env` got `BROADCAST_CONNECTION=reverb`. Restart Vite after env changes.
 
-- Backend: `idempotency_keys` migration + `IdempotencyService` (completed responses replayed; RETRY not stored); scan/verify use it per user key. `GateStatusChanged`/`CameraStatusChanged` events dispatched only on effective-status flips (heartbeat + maintenance changes). `terminal` heartbeat type; terminal heartbeats excluded from gate-online. Dashboard summary cache: fixed key, 5s TTL, invalidated on every written access log. `broadcasting/auth` added to CORS paths.
-- Frontend: `services/realtime.ts` registry (single Echo, subscribe/unsubscribe, status, auth via custom pusher authorizer that reads the fresh XSRF cookie, pusher-js v8 `state_change` `{current}` payload, reconnect watchdog); `useRealtime` composable (live → refetch on event; reconnecting → 5s polling; reconnect refetch; last event id); wired in Dashboard, Monitoring, Gates, Cameras, alerts bell with “Reconnecting…” pill. Terminal store sends `Idempotency-Key` per scan/verify attempt; Gate Terminal posts a 15s terminal heartbeat.
-- README: `queue:work` + `reverb:start` documented as required processes.
-
-## Verification results
-
-- Pest 19 passed (idempotent scan replay = same token & single audit row; verify replay = single access log; gate-status broadcast only on flip). Vitest 12 passed. Build + lint pass.
-- Browser E2E (headless Chromium, fresh DB + ProductionSeeder, real Reverb): 18/18 checks passed, including empty states on all 9 pages with zero console errors, real scan → GRANTED, dashboard updated in 1.8s without refresh, count persisted after reload, no static JSON/mock requests (1024 requests), “Reconnecting…” pill on Reverb stop, 5s polling catch-up, pill clears and socket reconnects after Reverb restart, Manila-formatted times from UTC-stored rows.
-- Dev DB backed up before tests (`~/Documents/pnc-gate-monitoring-backups/`), one test dump per run restored where needed; audit chain re-verified.
+## Verification (browser + raw WS, Reverb/queue restarted with new env)
+1. Banner hidden with Reverb running — PASS (handshake HTTP 101).
+2. Reverb stopped — `Reconnecting…` at ~1s, “Live updates off…” at ~16s, polling continued (summary requests kept arriving) — PASS.
+3. Reverb restarted — recovered + refetched — PASS (~24s worst case, pusher backoff).
+4. Test scan (terminal API scan+verify, `GRANTED/FACE_MATCHED`) on dashboard — PASS at 1.4s, no refresh.
+5. Controller heartbeat curl-equivalent → Active Gates 1/2 — PASS at ~1.0s.
+- Pest 23 passed; Vitest 13 passed; lint + build pass. Test users/scans removed by restoring the pre-test DB backup; audit chain re-verified (32 rows OK).
 
 ## Open issues
-
-- Real gate controller protocol/unit still needed (`RealGateController` stub fails loudly; command status shows `failed`).
-- Refetch-on-reconnect reloads current state; endpoints don't yet accept `after_id` filters.
-- No real cameras/gateway tried; camera tiles show “Not connected” until RTSP + gateway are configured.
-- `main` does not yet contain the branch stack.
-
-## Next step
-
-Merge the branch stack into `main`, then point a terminal at a real gate controller and a camera gateway.
+- Real gate-controller protocol/unit still needed (`RealGateController` stub records `failed`); no real cameras/gateway yet.
+- Reverb recovery after a stop can take up to ~25s (pusher reconnect backoff); polling covers the gap.
 
 ## Commands to run
-
 ```bash
-php artisan migrate
-php artisan reverb:start    # terminal A
-php artisan queue:work      # terminal B
-php artisan test
-npm --prefix gate-frontend test && npm --prefix gate-frontend run build
+php artisan reverb:start          # terminal A
+php artisan queue:work --sleep=1  # terminal B
+npm --prefix gate-frontend run dev
 ```

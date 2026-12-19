@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import AppSidebar from './components/layout/AppSidebar.vue';
 import AppTopbar from './components/layout/AppTopbar.vue';
 import { useRealtime } from './composables/useRealtime';
+import { disableRealtime, enableRealtime } from './services/realtime';
 import { useAlertsStore } from './stores/alerts';
 import { useAuthStore } from './stores/auth';
 
@@ -38,6 +39,18 @@ const { status: realtimeStatus } = useRealtime({
   onPoll: () => (auth.user ? alerts.refreshOpenCount() : undefined),
 });
 
+watch(
+  () => auth.user,
+  (user) => {
+    if (user) {
+      enableRealtime();
+    } else {
+      disableRealtime();
+    }
+  },
+  { immediate: true },
+);
+
 onMounted(() => {
   if (auth.user) {
     void alerts.refreshOpenCount();
@@ -54,11 +67,11 @@ onMounted(() => {
     <AppTopbar v-if="auth.user" @toggle-sidebar="toggleSidebar" />
 
     <div
-      v-if="auth.user && realtimeStatus === 'reconnecting'"
+      v-if="auth.user && (realtimeStatus === 'reconnecting' || realtimeStatus === 'offline')"
       class="shrink-0 border-b border-[var(--border)] bg-[var(--surface-2)] px-4 py-1.5 text-center text-xs font-semibold text-[var(--warning)]"
       role="status"
     >
-      Reconnecting…
+      {{ realtimeStatus === 'offline' ? 'Live updates off. Refreshing every 5 seconds.' : 'Reconnecting…' }}
     </div>
 
     <div v-if="auth.user" class="flex flex-1 min-h-0">

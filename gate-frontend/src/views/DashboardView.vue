@@ -29,7 +29,11 @@ const hourlyData = computed(() => {
 const chartOptions = { responsive: true, maintainAspectRatio: false };
 
 useRealtime({
-  events: [{ channel: 'gates', event: '.access.decided' }],
+  events: [
+    { channel: 'gates', event: '.access.decided' },
+    { channel: 'gates', event: '.gate.status_changed' },
+    { channel: 'cameras', event: '.camera.status_changed' },
+  ],
   onPoll: () => dashboard.load(),
 });
 
@@ -66,8 +70,8 @@ onMounted(() => dashboard.load());
         </div>
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Camera Availability</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ dashboard.summary.cameraAvailability.percent }}%</p>
-          <p class="text-xs text-[var(--text-muted)]">{{ dashboard.summary.cameraAvailability.online }}/{{ dashboard.summary.cameraAvailability.total }} online</p>
+          <p :class="['mt-2 font-extrabold tabular-nums text-[var(--text)]', dashboard.summary.cameraAvailability.total === 0 ? 'text-2xl' : 'text-3xl']">{{ dashboard.summary.cameraAvailability.total === 0 ? 'No cameras' : `${dashboard.summary.cameraAvailability.percent}%` }}</p>
+          <p class="text-xs text-[var(--text-muted)]">{{ dashboard.summary.cameraAvailability.total === 0 ? 'No cameras configured' : `${dashboard.summary.cameraAvailability.online}/${dashboard.summary.cameraAvailability.total} online` }}</p>
         </div>
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Open Alerts</p>
