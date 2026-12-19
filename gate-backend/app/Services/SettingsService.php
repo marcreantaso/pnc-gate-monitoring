@@ -9,8 +9,8 @@ class SettingsService
 {
     public const KEYS = [
         'campus_name',
-        'face_strict_threshold',
-        'face_loose_threshold',
+        'face_cosine_threshold',
+        'face_margin',
         'attempt_token_ttl',
         'access_log_retention_days',
         'snapshot_retention_days',
@@ -25,8 +25,8 @@ class SettingsService
     {
         return [
             'campus_name' => 'University of Cabuyao',
-            'face_strict_threshold' => (float) config('gate.face.strict_threshold'),
-            'face_loose_threshold' => (float) config('gate.face.loose_threshold'),
+            'face_cosine_threshold' => (float) config('gate.face.cosine_threshold'),
+            'face_margin' => (float) config('gate.face.margin'),
             'attempt_token_ttl' => (int) config('gate.attempt_token_ttl'),
             'access_log_retention_days' => 365,
             'snapshot_retention_days' => 90,

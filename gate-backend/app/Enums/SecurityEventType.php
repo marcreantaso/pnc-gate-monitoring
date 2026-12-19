@@ -23,6 +23,8 @@ enum SecurityEventType: string
     case AccessDenied = 'access.denied';
     case AccessOverride = 'access.override';
     case FootageViewed = 'footage.viewed';
+    case CameraIdentityViewed = 'camera.identity_viewed';
+    case FaceGalleryFetched = 'face.gallery_fetched';
     case GateEmergencyRelease = 'gate.emergency_release';
     case AlertAcknowledged = 'alert.acknowledged';
     case AlertResolved = 'alert.resolved';

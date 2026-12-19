@@ -46,6 +46,8 @@ beforeEach(function () {
     FaceProfile::create([
         'user_id' => $this->student->id,
         'embedding' => array_map(fn ($i) => 0.05 + (($i % 7) - 3) * 0.02, range(0, 127)),
+        'model' => 'sface',
+        'model_version' => '2021dec',
         'samples_count' => 1,
         'consented_at' => now(),
     ]);
@@ -82,6 +84,8 @@ it('replays a retried verify without writing a second access log', function () {
         'gate_id' => $this->gate->id,
         'direction' => 'IN',
         'embedding' => array_map(fn ($i) => 0.05 + (($i % 7) - 3) * 0.02, range(0, 127)),
+        'model' => 'sface',
+        'model_version' => '2021dec',
         'liveness_passed' => false,
     ];
     $first = $this->withHeader('Idempotency-Key', 'verify-key-1')->postJson('/api/gate/verify', $payload);

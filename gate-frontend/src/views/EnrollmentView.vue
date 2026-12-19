@@ -28,7 +28,7 @@ const {
   error: faceError,
   startCamera,
   stopCamera,
-  captureEmbedding,
+  captureFrameBlob,
 } = useFaceApi(videoRef);
 
 onMounted(async () => {
@@ -76,9 +76,9 @@ async function assignCredential() {
 
 async function captureFace() {
   if (!selected.value || !consentChecked.value) return;
-  const embedding = await captureEmbedding();
-  if (embedding) {
-    await enrollment.enrollFace(selected.value.id, true, embedding);
+  const frame = await captureFrameBlob();
+  if (frame) {
+    await enrollment.enrollFace(selected.value.id, true, frame);
   }
 }
 </script>
@@ -95,7 +95,7 @@ async function captureFace() {
         <input v-model="fullName" placeholder="Full Name" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" required />
         <input v-model="email" type="email" placeholder="Email" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" required />
         <div class="grid grid-cols-3 gap-2">
-          <input v-model="program" placeholder="Program" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
+          <input v-model="program" placeholder="Program" required class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
           <input v-model="yearLevel" placeholder="Year" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
           <input v-model="section" placeholder="Section" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
         </div>
@@ -211,6 +211,7 @@ async function captureFace() {
               </button>
             </div>
             <p class="font-mono-tabular text-xs text-[var(--text-muted)]">Samples: {{ selected.faceProfile.samplesCount }}</p>
+            <p v-if="selected.faceProfile.reenrollRequired" class="text-xs font-semibold text-[var(--warning)]">Re-enroll required — this face was enrolled with the old model and will not match. Capture a new face to re-enroll.</p>
             <p v-if="faceError" class="text-xs font-semibold text-[var(--danger)]">{{ faceError }}</p>
           </div>
         </div>

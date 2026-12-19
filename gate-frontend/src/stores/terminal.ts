@@ -71,7 +71,7 @@ export const useTerminalStore = defineStore('terminal', () => {
     }
   }
 
-  async function verifyFace(embedding: number[], livenessPassed = false): Promise<boolean> {
+  async function verifyFace(frameBase64: string, livenessPassed = false): Promise<boolean> {
     if (!attemptToken.value) return false;
     busy.value = true;
     errorMessage.value = '';
@@ -81,7 +81,7 @@ export const useTerminalStore = defineStore('terminal', () => {
         attemptToken: attemptToken.value,
         gateId: gateId.value,
         direction: direction.value,
-        embedding,
+        frameBase64,
         livenessPassed,
         idempotencyKey: verifyKey.value,
       });

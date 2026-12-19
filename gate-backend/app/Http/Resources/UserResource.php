@@ -25,6 +25,10 @@ class UserResource extends JsonResource
             'faceProfile' => [
                 'consentedAt' => $this->faceProfile?->consented_at?->toIso8601String(),
                 'samplesCount' => (int) ($this->faceProfile?->samples_count ?? 0),
+                'model' => $this->faceProfile?->model,
+                'modelVersion' => $this->faceProfile?->model_version,
+                'enrolled' => (bool) ($this->faceProfile && $this->faceProfile->consented_at !== null && $this->faceProfile->samples_count > 0 && $this->faceProfile->model === config('gate.face.model')),
+                'reenrollRequired' => (bool) ($this->faceProfile && $this->faceProfile->samples_count > 0 && $this->faceProfile->model !== config('gate.face.model')),
             ],
         ];
     }

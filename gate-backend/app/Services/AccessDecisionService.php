@@ -187,6 +187,13 @@ class AccessDecisionService
             return ['decision' => AccessDecision::Denied->value, 'reason' => 'FACE_NOT_ENROLLED', 'face_score' => null, 'log' => $log];
         }
 
+        if ($outcome === 'REENROLL_REQUIRED') {
+            $factors['face'] = 'fail';
+            $log = $this->writeLog($user, $gate, $direction, $credential->type, null, AccessDecision::Denied, 'FACE_REENROLL_REQUIRED', $this->duration($startedAt), $factors, operatorId: $operatorId);
+
+            return ['decision' => AccessDecision::Denied->value, 'reason' => 'FACE_REENROLL_REQUIRED', 'face_score' => null, 'log' => $log];
+        }
+
         $factors['face'] = $outcome === 'GRANTED' ? 'pass' : 'fail';
         $decision = $outcome === 'GRANTED' ? AccessDecision::Granted : AccessDecision::Denied;
         $reason = $decision === AccessDecision::Granted ? 'FACE_MATCHED' : 'FACE_MISMATCH';

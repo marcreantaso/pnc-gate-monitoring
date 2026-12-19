@@ -21,7 +21,7 @@ class StoreUserRequest extends FormRequest
             'full_name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:160', 'unique:users,email'],
             'department' => ['required', 'string', 'max:80'],
-            'program' => ['nullable', 'string', 'max:80'],
+            'program' => ['required', 'string', 'max:80'],
             'year_level' => ['nullable', 'string', 'max:20'],
             'section' => ['nullable', 'string', 'max:32'],
             'role' => ['nullable', Rule::enum(UserRole::class)],

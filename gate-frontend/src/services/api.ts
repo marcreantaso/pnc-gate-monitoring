@@ -167,12 +167,24 @@ export const gateApi = {
   async enrollFace(
     userId: number,
     consented: boolean,
-    embedding: number[]
+    frame: Blob
   ): Promise<PersonRecord> {
-    const { data } = await http.post<{ data: PersonRecord }>(`/api/users/${userId}/face-profile`, {
-      consented,
-      embedding,
+    const form = new FormData();
+    form.append('frame', frame, 'frame.jpg');
+    form.append('consented', consented ? '1' : '0');
+    const { data } = await http.post<{ data: PersonRecord }>(`/api/users/${userId}/face-profile`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return data.data;
+  },
+
+  async getCamerasFeatures(): Promise<{ yoloEnabled: boolean }> {
+    const { data } = await http.get<{ data: { yoloEnabled: boolean } }>('/api/cameras/features');
+    return data.data;
+  },
+
+  async getRecognitionToken(): Promise<{ token: string; wsUrl: string; expiresAt: string; canSeeIdentities: boolean; galleryCount: number }> {
+    const { data } = await http.post<{ data: { token: string; wsUrl: string; expiresAt: string; canSeeIdentities: boolean; galleryCount: number } }>('/api/cameras/recognition-token');
     return data.data;
   },
 
@@ -401,8 +413,8 @@ export const gateApi = {
     const s = data.data;
     return {
       campusName: String(s.campus_name ?? ''),
-      faceStrictThreshold: Number(s.face_strict_threshold ?? 0),
-      faceLooseThreshold: Number(s.face_loose_threshold ?? 0),
+      faceCosineThreshold: Number(s.face_cosine_threshold ?? 0),
+      faceMargin: Number(s.face_margin ?? 0),
       attemptTokenTtl: Number(s.attempt_token_ttl ?? 0),
       accessLogRetentionDays: Number(s.access_log_retention_days ?? 0),
       snapshotRetentionDays: Number(s.snapshot_retention_days ?? 0),
@@ -417,8 +429,8 @@ export const gateApi = {
   async updateSettings(payload: SettingsRecord): Promise<SettingsRecord> {
     const { data } = await http.put<{ data: Record<string, unknown> }>('/api/settings', {
       campus_name: payload.campusName,
-      face_strict_threshold: payload.faceStrictThreshold,
-      face_loose_threshold: payload.faceLooseThreshold,
+      face_cosine_threshold: payload.faceCosineThreshold,
+      face_margin: payload.faceMargin,
       attempt_token_ttl: payload.attemptTokenTtl,
       access_log_retention_days: payload.accessLogRetentionDays,
       snapshot_retention_days: payload.snapshotRetentionDays,
@@ -431,8 +443,8 @@ export const gateApi = {
     const s = data.data;
     return {
       campusName: String(s.campus_name ?? ''),
-      faceStrictThreshold: Number(s.face_strict_threshold ?? 0),
-      faceLooseThreshold: Number(s.face_loose_threshold ?? 0),
+      faceCosineThreshold: Number(s.face_cosine_threshold ?? 0),
+      faceMargin: Number(s.face_margin ?? 0),
       attemptTokenTtl: Number(s.attempt_token_ttl ?? 0),
       accessLogRetentionDays: Number(s.access_log_retention_days ?? 0),
       snapshotRetentionDays: Number(s.snapshot_retention_days ?? 0),
@@ -481,7 +493,8 @@ export const gateApi = {
     attemptToken: string;
     gateId: number;
     direction: Direction;
-    embedding: number[];
+    embedding?: number[];
+    frameBase64?: string;
     livenessPassed?: boolean;
     idempotencyKey?: string;
   }): Promise<VerifyResponse> {
@@ -489,7 +502,7 @@ export const gateApi = {
       attempt_token: payload.attemptToken,
       gate_id: payload.gateId,
       direction: payload.direction,
-      embedding: payload.embedding,
+      ...(payload.frameBase64 ? { frame_base64: payload.frameBase64 } : { embedding: payload.embedding }),
       liveness_passed: payload.livenessPassed ?? false,
     }, payload.idempotencyKey ? { headers: { 'Idempotency-Key': payload.idempotencyKey } } : undefined);
     return data;

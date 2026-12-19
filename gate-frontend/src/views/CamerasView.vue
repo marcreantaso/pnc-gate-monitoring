@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import CameraTile from '../components/cameras/CameraTile.vue';
+import FaceLabelOverlay from '../components/cameras/FaceLabelOverlay.vue';
 import { extractApiError, gateApi } from '../services/api';
 import { useRealtime } from '../composables/useRealtime';
 import { useGatesStore } from '../stores/gates';
-import type { CameraEventRecord, CameraRecord } from '../types';
+import type { CameraEventRecord, CameraRecord, FaceDetection } from '../types';
 import { formatDateTime } from '../utils/datetime';
 
 const gatesStore = useGatesStore();
@@ -37,6 +38,65 @@ const lineY2 = ref('0.5');
 const editingId = ref<number | null>(null);
 const busy = ref(false);
 const snapshotUrls = ref<Record<number, string>>({});
+const yoloEnabled = ref(false);
+const recogActive = ref(false);
+const recogMessage = ref('');
+const recogFrameSrc = ref('');
+const recogDetections = ref<FaceDetection[]>([]);
+const recogFrameWidth = ref(640);
+const recogFrameHeight = ref(480);
+let recogSocket: WebSocket | null = null;
+
+async function startRecognition() {
+  recogMessage.value = '';
+  try {
+    const session = await gateApi.getRecognitionToken();
+    if (session.galleryCount === 0) {
+      recogMessage.value = 'Gallery empty — no enrolled faces yet. Faces will show as Unknown.';
+    }
+    const ws = new WebSocket(`${session.wsUrl}?token=${encodeURIComponent(session.token)}`);
+    recogSocket = ws;
+    recogActive.value = true;
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data)) as {
+          type?: string; message?: string; frame?: string | null;
+          width?: number; height?: number; detections?: FaceDetection[]; cameraOpen?: boolean;
+        };
+        if (msg.type === 'frame') {
+          if (msg.frame) recogFrameSrc.value = `data:image/jpeg;base64,${msg.frame}`;
+          if (msg.width && msg.height) {
+            recogFrameWidth.value = msg.width;
+            recogFrameHeight.value = msg.height;
+          }
+          recogDetections.value = msg.detections ?? [];
+          if (msg.cameraOpen) recogMessage.value = '';
+        } else if (msg.message) {
+          recogMessage.value = msg.message;
+        }
+      } catch {
+        // Ignore malformed frames; the stream keeps running.
+      }
+    };
+    ws.onerror = () => {
+      recogMessage.value = 'Recognition service offline. Start the OpenCV vision service (gate-vision) and retry.';
+    };
+    ws.onclose = () => {
+      recogActive.value = false;
+      recogSocket = null;
+    };
+  } catch (err) {
+    recogMessage.value = extractApiError(err, 'Could not start recognition session.');
+  }
+}
+
+function stopRecognition() {
+  recogSocket?.close();
+  recogSocket = null;
+  recogActive.value = false;
+  recogFrameSrc.value = '';
+  recogDetections.value = [];
+}
 
 const visibleCameras = computed(() => cameras.value.slice(0, gridSize.value));
 const gridClass = computed(() => {
@@ -132,10 +192,16 @@ onMounted(async () => {
   mobileQuery.addEventListener('change', (e) => { isMobile.value = e.matches; });
   await gatesStore.refresh();
   await refresh();
+  try {
+    yoloEnabled.value = (await gateApi.getCamerasFeatures()).yoloEnabled;
+  } catch {
+    yoloEnabled.value = false;
+  }
 });
 
 onUnmounted(() => {
   mobileQuery?.removeEventListener('change', () => undefined);
+  stopRecognition();
 });
 </script>
 
@@ -171,6 +237,33 @@ onUnmounted(() => {
     </div>
     <p v-if="isMobile && cameras.length" class="text-xs text-[var(--text-muted)]">Mobile: tap a tile to view it live (one stream at a time).</p>
 
+    <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="text-sm font-bold text-[var(--brand-300)]">Face Recognition <span class="font-normal text-[var(--text-muted)]">(informational only — never opens a gate)</span></h2>
+        <button
+          type="button"
+          class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50"
+          :disabled="recogActive"
+          @click="startRecognition"
+        >
+          Start recognition
+        </button>
+      </div>
+      <p v-if="recogMessage" class="text-xs font-semibold text-[var(--warning)]">{{ recogMessage }}</p>
+      <div v-if="recogActive || recogFrameSrc" class="relative aspect-video overflow-hidden rounded-[var(--radius-input)] bg-[var(--bg)]">
+        <img v-if="recogFrameSrc" :src="recogFrameSrc" alt="Recognition feed" class="h-full w-full object-contain" />
+        <FaceLabelOverlay :detections="recogDetections" :frame-width="recogFrameWidth" :frame-height="recogFrameHeight" />
+        <button
+          type="button"
+          class="absolute bottom-2 right-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
+          @click="stopRecognition"
+        >
+          Stop
+        </button>
+      </div>
+      <p v-else class="text-xs text-[var(--text-muted)]">No recognition session. Faces are only labelled after verification; unrecognized faces show “Unknown”.</p>
+    </section>
+
     <form class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3 max-w-xl" @submit.prevent="submit">
       <h2 class="text-sm font-bold text-[var(--brand-300)]">{{ editingId ? 'Edit Camera' : 'Add Camera' }}</h2>
       <input v-model="name" placeholder="Name" required class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
@@ -180,7 +273,7 @@ onUnmounted(() => {
       </select>
       <input v-model="rtspUrl" type="password" :placeholder="editingId ? 'RTSP URL (leave blank to keep)' : 'RTSP URL'" autocomplete="off" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
       <input v-model="streamKey" placeholder="Gateway stream key" required class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
-      <div class="grid grid-cols-4 gap-2">
+      <div v-if="yoloEnabled" class="grid grid-cols-4 gap-2">
         <input v-model="lineX1" placeholder="Line X1" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
         <input v-model="lineY1" placeholder="Line Y1" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
         <input v-model="lineX2" placeholder="Line X2" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
@@ -194,7 +287,7 @@ onUnmounted(() => {
       </button>
     </form>
 
-    <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2">
+    <section v-if="yoloEnabled" class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2">
       <h2 class="text-sm font-bold text-[var(--text)]">Event Timeline</h2>
       <p v-if="!events.length" class="text-xs text-[var(--text-muted)]">No camera events.</p>
       <div v-for="event in events" :key="event.id" class="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">

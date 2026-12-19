@@ -51,6 +51,35 @@ export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
     cameraActive.value = false;
   }
 
+  async function captureFrameBlob(): Promise<Blob | null> {
+    if (!videoRef.value || !cameraActive.value) {
+      error.value = 'Camera is not active.';
+      return null;
+    }
+    const video = videoRef.value;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      error.value = 'Could not capture a frame.';
+      return null;
+    }
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.85));
+  }
+
+  async function captureFrameBase64(): Promise<string | null> {
+    const blob = await captureFrameBlob();
+    if (!blob) return null;
+    const dataUrl = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsDataURL(blob);
+    });
+    return dataUrl.replace(/^data:image\/jpeg;base64,/, '');
+  }
+
   async function captureEmbedding(): Promise<number[] | null> {
     error.value = '';
     if (!videoRef.value || !cameraActive.value) {
@@ -79,5 +108,5 @@ export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
     stopCamera();
   });
 
-  return { ready, cameraActive, error, startCamera, stopCamera, captureEmbedding };
+  return { ready, cameraActive, error, startCamera, stopCamera, captureEmbedding, captureFrameBlob, captureFrameBase64 };
 }
