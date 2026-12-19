@@ -25,7 +25,7 @@ const {
   error: faceError,
   startCamera,
   stopCamera,
-  captureEmbedding,
+  captureFrameBase64,
 } = useFaceApi(faceVideoRef);
 const {
   passed: livenessPassed,
@@ -82,9 +82,9 @@ async function startOpticalScan() {
 }
 
 async function verifyLiveFace() {
-  const embedding = await captureEmbedding();
-  if (!embedding) return;
-  const committed = await terminal.verifyFace(embedding, livenessPassed.value);
+  const frameBase64 = await captureFrameBase64();
+  if (!frameBase64) return;
+  const committed = await terminal.verifyFace(frameBase64, livenessPassed.value);
   if (committed) {
     await monitoring.refresh();
   }

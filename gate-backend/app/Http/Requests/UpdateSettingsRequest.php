@@ -16,8 +16,8 @@ class UpdateSettingsRequest extends FormRequest
     {
         return [
             'campus_name' => ['sometimes', 'string', 'max:120'],
-            'face_strict_threshold' => ['sometimes', 'numeric', 'min:0', 'max:2'],
-            'face_loose_threshold' => ['sometimes', 'numeric', 'min:0', 'max:2'],
+            'face_cosine_threshold' => ['sometimes', 'numeric', 'min:0', 'max:1'],
+            'face_margin' => ['sometimes', 'numeric', 'min:0', 'max:1'],
             'attempt_token_ttl' => ['sometimes', 'integer', 'min:10', 'max:600'],
             'access_log_retention_days' => ['sometimes', 'integer', 'min:1', 'max:3650'],
             'snapshot_retention_days' => ['sometimes', 'integer', 'min:1', 'max:3650'],

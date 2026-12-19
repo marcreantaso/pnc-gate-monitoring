@@ -31,6 +31,9 @@ php artisan serve           # API on http://localhost:8000
 php artisan queue:work --sleep=1  # required: gate commands + broadcasts (separate terminal; --sleep=1 keeps live updates within ~2s)
 php artisan schedule:work   # required: hourly snapshots, retention, audit check, nightly backup (or a cron running schedule:run every minute)
 php artisan reverb:start    # required for live updates: WebSocket server (backend REVERB_* + BROADCAST_CONNECTION=reverb; matching VITE_REVERB_APP_KEY/HOST/PORT/SCHEME in gate-frontend/.env, then restart Vite; UI shows "Reconnecting…" while retrying, then "Live updates off…" and polls every 5s when Reverb is stopped)
+# OpenCV face service (required for enrollment/terminal face embeddings + camera recognition; see gate-vision/README.md):
+cd ../gate-vision && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && cp .env.example .env  # set VISION_INTERNAL_SECRET (same value as backend .env), download YuNet+SFace models into models/
+python3 main.py             # YOLO_ENABLED=false (default): OpenCV only, nothing YOLO loads
 npm run build               # from gate-frontend/
 ```
 
@@ -71,8 +74,8 @@ php artisan security:prune-retention # deletes access_logs older than the retent
 
 ## Licenses
 
-- YOLO models (Ultralytics) are licensed under **AGPL-3.0** and are used only by the optional `gate-vision/` Python worker — confirm compliance or obtain a commercial license before closed-source/commercial deployment.
-- No InsightFace models are used anywhere in this project; face verification uses the bundled in-browser face-api models.
+- Face detection/recognition models are from the OpenCV Zoo: YuNet (`face_detection_yunet_2023mar.onnx`, **MIT**) and SFace (`face_recognition_sface_2021dec.onnx`, **Apache-2.0**). Model files are downloaded locally into `gate-vision/models/` and are **never committed** (SHA-256 in `gate-vision/README.md`).
+- YOLO (Ultralytics, **AGPL-3.0**) is **disabled by default** (`YOLO_ENABLED=false`); the legacy worker in `gate-vision/yolo_worker.py` runs only when the flag is explicitly set. No InsightFace models are used anywhere in this project.
 
 ## Backup and restore
 
@@ -100,5 +103,5 @@ Scheduled maintenance (see `routes/console.php`): `presence:snapshot` hourly, `s
 - Keep `.env`, `vendor/`, and `node_modules/` out of git; check the staged file count before every commit.
 - Set a strong `VISION_INTERNAL_SECRET`; rotate it and camera/gateway credentials if ever exposed.
 - Run `php artisan audit:verify` and `php artisan security:prune-retention` on a schedule (e.g. cron); back up MySQL and test restores.
-- Review YOLO (AGPL-3.0) license obligations before commercial use of `gate-vision/`; no InsightFace models are used.
+- Keep `YOLO_ENABLED=false` unless the AGPL-3.0 obligations of the legacy YOLO worker are accepted; no InsightFace models are used. Never show a face name without verification — “Unknown” preferred over a guess.
 - Run `composer audit` and `npm audit` regularly and update dependencies.

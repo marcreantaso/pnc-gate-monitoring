@@ -21,6 +21,17 @@ export interface StudentImportReport {
 export interface FaceProfileRecord {
   consentedAt: string | null;
   samplesCount: number;
+  model: string | null;
+  modelVersion: string | null;
+  enrolled: boolean;
+  reenrollRequired: boolean;
+}
+
+export interface FaceDetection {
+  box: [number, number, number, number];
+  trackId: number;
+  state: 'recognized' | 'unknown' | 'checking';
+  identity: { displayId: string | null; name: string | null; program: string | null } | null;
 }
 
 export interface PersonRecord {
@@ -192,8 +203,8 @@ export interface CameraEventRecord {
 
 export interface SettingsRecord {
   campusName: string;
-  faceStrictThreshold: number;
-  faceLooseThreshold: number;
+  faceCosineThreshold: number;
+  faceMargin: number;
   attemptTokenTtl: number;
   accessLogRetentionDays: number;
   snapshotRetentionDays: number;

@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\SecurityLogService;
 use App\Services\SignedQrService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -141,22 +142,56 @@ class EnrollmentController extends Controller
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
     }
 
-    public function enrollFace(EnrollFaceRequest $request, User $user, SecurityLogService $audit): JsonResponse
+    public function enrollFace(EnrollFaceRequest $request, User $user, SecurityLogService $audit, \App\Services\VisionClientService $vision): JsonResponse
     {
         $this->authorize('update', new FaceProfile);
         $profile = FaceProfile::firstOrNew(['user_id' => $user->id]);
-        $incoming = array_map('floatval', $request->input('embedding'));
         $count = (int) ($profile->samples_count ?? 0);
-        $existing = $profile->embedding;
 
-        if ($count > 0 && is_array($existing) && count($existing) === count($incoming)) {
-            $averaged = [];
-            foreach ($incoming as $i => $value) {
-                $averaged[$i] = (((float) $existing[$i] * $count) + $value) / ($count + 1);
+        if ($request->hasFile('frame')) {
+            // Primary path: frame → vision service (server-to-server) → embedding.
+            try {
+                $embedded = $vision->embedJpeg((string) file_get_contents($request->file('frame')->getRealPath()));
+            } catch (\RuntimeException $e) {
+                throw ValidationException::withMessages(['frame' => $e->getMessage()]);
             }
-            $profile->embedding = $averaged;
+            if (!$embedded['ok'] || $embedded['embedding'] === null) {
+                throw ValidationException::withMessages(['frame' => $embedded['reason'] ?? 'No usable face found in the frame.']);
+            }
+            $incoming = $embedded['embedding'];
+            $this->assertNotDuplicate($incoming, $user->id);
+
+            $model = (string) config('gate.face.model');
+            $existing = $profile->embedding;
+            if ($count > 0 && $profile->model === $model && is_array($existing) && count($existing) === count($incoming)) {
+                $averaged = [];
+                foreach ($incoming as $i => $value) {
+                    $averaged[$i] = (((float) $existing[$i] * $count) + $value) / ($count + 1);
+                }
+                $profile->embedding = self::renormalize($averaged);
+            } else {
+                $profile->embedding = self::renormalize($incoming);
+            }
+            $profile->model = $model;
+            $profile->model_version = (string) config('gate.face.model_version');
         } else {
-            $profile->embedding = $incoming;
+            // Legacy embedding path (not used by the enrollment UI anymore).
+            if ($profile->model === config('gate.face.model')) {
+                throw ValidationException::withMessages(['embedding' => 'This student is enrolled with camera capture. Re-enroll with a camera frame.']);
+            }
+            $incoming = array_map('floatval', $request->input('embedding'));
+            $existing = $profile->embedding;
+            if ($count > 0 && is_array($existing) && count($existing) === count($incoming)) {
+                $averaged = [];
+                foreach ($incoming as $i => $value) {
+                    $averaged[$i] = (((float) $existing[$i] * $count) + $value) / ($count + 1);
+                }
+                $profile->embedding = $averaged;
+            } else {
+                $profile->embedding = $incoming;
+            }
+            $profile->model = 'face-api';
+            $profile->model_version = null;
         }
 
         $profile->samples_count = $count + 1;
@@ -165,8 +200,57 @@ class EnrollmentController extends Controller
         $audit->record(SecurityEventType::FaceEnrolled, $request->user(), $profile, [
             'user_id' => $user->id,
             'samples_count' => $profile->samples_count,
+            'model' => $profile->model,
         ], $request);
 
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
+    }
+
+    /**
+     * Block enrolling a face that already matches another student.
+     *
+     * @param  array<int, float>  $incoming
+     */
+    private function assertNotDuplicate(array $incoming, int $excludeUserId): void
+    {
+        $threshold = (float) app(\App\Services\SettingsService::class)->get('face_cosine_threshold');
+        $best = null;
+        $bestScore = -1.0;
+        $others = FaceProfile::query()
+            ->with('user')
+            ->where('user_id', '!=', $excludeUserId)
+            ->where('model', config('gate.face.model'))
+            ->whereNotNull('consented_at')
+            ->where('samples_count', '>', 0)
+            ->get();
+        foreach ($others as $other) {
+            if (!is_array($other->embedding) || $other->user === null) {
+                continue;
+            }
+            $score = \App\Services\FaceMatchService::cosine($other->embedding, $incoming);
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $best = $other;
+            }
+        }
+        if ($best !== null && $bestScore >= $threshold) {
+            throw ValidationException::withMessages([
+                'frame' => "This face is already enrolled for {$best->user->full_name} ({$best->user->display_id}). Enrollment blocked.",
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<int, float>  $embedding
+     * @return array<int, float>
+     */
+    private static function renormalize(array $embedding): array
+    {
+        $norm = sqrt(array_sum(array_map(fn ($v) => (float) $v * (float) $v, $embedding)));
+        if ($norm <= 0.0) {
+            return $embedding;
+        }
+
+        return array_map(fn ($v) => (float) $v / $norm, $embedding);
     }
 }

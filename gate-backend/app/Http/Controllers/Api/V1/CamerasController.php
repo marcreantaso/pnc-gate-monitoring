@@ -66,6 +66,43 @@ class CamerasController extends Controller
         return response()->json(['data' => $cameras->viewToken($camera)]);
     }
 
+    public function features(): JsonResponse
+    {
+        $this->authorize('viewAny', Camera::class);
+
+        return response()->json(['data' => [
+            'yoloEnabled' => (bool) config('gate.vision.yolo_enabled'),
+        ]]);
+    }
+
+    public function recognitionToken(Request $request, CameraService $cameras, SecurityLogService $audit): JsonResponse
+    {
+        $this->authorize('viewAny', Camera::class);
+        $canSeeIdentities = $request->user()->can('viewIdentities', Camera::class);
+
+        $audit->record(SecurityEventType::FootageViewed, $request->user(), null, [
+            'source' => 'recognition',
+            'can_see_identities' => $canSeeIdentities,
+        ], $request);
+        if ($canSeeIdentities) {
+            $audit->record(SecurityEventType::CameraIdentityViewed, $request->user(), null, [
+                'source' => 'recognition',
+            ], $request);
+        }
+
+        $token = $cameras->recognitionToken($canSeeIdentities);
+        $galleryCount = \App\Models\FaceProfile::query()
+            ->whereNotNull('consented_at')
+            ->where('samples_count', '>', 0)
+            ->where('model', config('gate.face.model'))
+            ->count();
+
+        return response()->json(['data' => [
+            ...$token,
+            'galleryCount' => $galleryCount,
+        ]]);
+    }
+
     public function events(Request $request): JsonResponse
     {
         $this->authorize('viewAny', Camera::class);

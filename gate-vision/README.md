@@ -1,15 +1,20 @@
 # gate-vision
 
-Optional Python vision worker for PnCGA gate cameras. It runs YOLO person
-detection with ByteTrack tracking, counts line crossings per camera, and
-POSTs each crossing (camera_id, track_id, direction, timestamp, JPEG
-snapshot) to Laravel's authenticated internal endpoint. Laravel is the
-source of truth; these counts are informational only and never change
-access decisions, access logs, or the campus population count.
+Stateless OpenCV face service for PnCGA. It does face detection (YuNet),
+embedding (SFace), IoU tracking with 3-of-5 voting, and live recognition
+labels for the camera view. **YOLO is off by default** (`YOLO_ENABLED=false`):
+nothing imports ultralytics, no YOLO model loads, and no `camera_events`
+rows are written. The legacy YOLO/ByteTrack line-crossing worker is kept in
+`yolo_worker.py` and only runs when `YOLO_ENABLED=true`.
 
-The worker reads RTSP directly on the server side. Raw RTSP URLs and
-snapshots are never sent to the browser except as short-lived, logged
-footage views through the Laravel API (Phase 7).
+Laravel stays the only data store and the only place gate decisions are
+made. This service has no database, binds to `127.0.0.1`, and is
+informational: the camera view never opens a gate and never writes an
+access decision. Camera credentials come from `.env` and never reach the
+browser. Names are only sent to browsers holding a short-lived
+Laravel-issued token with identity permission; everyone else receives
+boxes only. A wrong name is worse than no name: below-threshold or
+ambiguous matches are “Unknown”.
 
 ## Run
 
@@ -17,23 +22,55 @@ footage views through the Laravel API (Phase 7).
 cd gate-vision
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # then export the variables below
-export $(grep -v '^#' .env | xargs)
-python3 main.py
+cp .env.example .env   # set VISION_INTERNAL_SECRET to the same value as gate-backend/.env
+python3 main.py        # HTTP 127.0.0.1:8766 (/health, /embed), WS 127.0.0.1:8765 (/stream)
 ```
 
-One process watches one camera (`CAMERA_ID`). Run one process per camera.
-The counting line is configured per camera with normalized coordinates
-(`LINE_X1/Y1` → `LINE_X2/Y2`, 0–1); crossing from negative to positive side
-of the line is reported as `IN`, the reverse as `OUT` — orient the line so
-this matches the physical gate direction. Snapshots follow Laravel's
-`snapshot_retention_days` setting (`php artisan security:prune-retention`).
+Optional legacy YOLO worker (requires AGPL-3.0 acceptance):
+`pip install -r requirements-yolo.txt` and start with `YOLO_ENABLED=true`.
 
-## Licenses
+## Models (download locally — never committed)
 
-- YOLO models from Ultralytics are licensed under **AGPL-3.0** — confirm
-  compliance (or obtain a Ultralytics enterprise license) before any
-  commercial or closed-source deployment.
-- Tracking uses Ultralytics' ByteTrack integration.
-- No InsightFace models are used anywhere in this project. Face
-  verification stays in the browser with the existing face-api models.
+From the [OpenCV Zoo](https://github.com/opencv/opencv_zoo), placed in
+`gate-vision/models/` (gitignored):
+
+| File | Source | SHA-256 |
+|---|---|---|
+| `face_detection_yunet_2023mar.onnx` | `models/face_detection_yunet/` | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` |
+| `face_recognition_sface_2021dec.onnx` | `models/face_recognition_sface/` | `0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79` |
+
+## Endpoints
+
+- `GET /health` — `{status, modelsLoaded, galleryCount, cameraOpen, fps}`.
+  Missing model files → `status: "degraded"` with `modelsError` set
+  (readable failure state, no crash).
+- `POST /embed` — raw JPEG body in; `{ok, embedding, quality, reason}` out.
+  Quality gates run first (min face width 80px, sharpness, frontal pose);
+  failures return `ok: false` with a readable reason.
+- `WS /stream?token=<laravel-token>` — each message carries the frame
+  (base64 JPEG) **together with** its detections
+  (`{box, trackId, state: checking|unknown|recognized, identity}`), so
+  labels never drift from faces. `identity` is `{displayId, name, program}`
+  only for permitted sessions.
+
+The gallery (student number, name, program, embeddings) is fetched from
+Laravel's internal endpoint (`GET /api/internal/face-gallery`, shared-secret
+header, every call logged in `security_logs`) at startup and refreshed
+every 30 s. Capture source: `RTSP_URL` when set (FFMPEG backend), otherwise
+the local webcam (`WEBCAM_INDEX`).
+
+## Tests, evaluation, licenses
+
+```bash
+.venv/bin/python -m pytest tests/ -q
+python3 ../scripts/evaluate.py --enroll <dir> --test <dir>   # FAR/FRR per threshold; no claim without this table
+```
+
+- YuNet model: **MIT** (OpenCV Zoo). SFace model: **Apache-2.0** (OpenCV Zoo).
+- Legacy YOLO models (Ultralytics): **AGPL-3.0** — confirm compliance (or
+  obtain a commercial license) before any closed-source/commercial use.
+  The default install does not include ultralytics at all.
+- No InsightFace or dlib anywhere. Face embeddings are 128-dim SFace
+  vectors, compared by cosine similarity in Laravel (`FaceMatchService`);
+  records enrolled under any other model show “Re-enroll required” and
+  are never matched.
