@@ -28,9 +28,9 @@ composer install
 php artisan key:generate
 php artisan migrate --seed  # creates settings + one initial admin from SEED_ADMIN_* in .env (set SEED_ADMIN_PASSWORD first)
 php artisan serve           # API on http://localhost:8000
-php artisan queue:work      # required: gate commands (separate terminal)
+php artisan queue:work --sleep=1  # required: gate commands + broadcasts (separate terminal; --sleep=1 keeps live updates within ~2s)
 php artisan schedule:work   # required: hourly snapshots, retention, audit check, nightly backup (or a cron running schedule:run every minute)
-php artisan reverb:start    # required for live updates: WebSocket server (set REVERB_* + BROADCAST_CONNECTION=pusher + VITE_REVERB_* in gate-frontend/.env; UI shows "Reconnecting…" and polls every 5s when it is stopped)
+php artisan reverb:start    # required for live updates: WebSocket server (backend REVERB_* + BROADCAST_CONNECTION=reverb; matching VITE_REVERB_APP_KEY/HOST/PORT/SCHEME in gate-frontend/.env, then restart Vite; UI shows "Reconnecting…" while retrying, then "Live updates off…" and polls every 5s when Reverb is stopped)
 npm run build               # from gate-frontend/
 ```
 
