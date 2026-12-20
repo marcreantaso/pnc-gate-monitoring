@@ -33,6 +33,8 @@ Run steps and access decision order: [README.md](README.md). Current task state:
 - Never show a name on the camera view without verification (threshold + margin + 3-of-5 vote); prefer “Unknown” over a guess.
 - YOLO stays off unless `YOLO_ENABLED` is explicitly set; the default (`false`) must load no YOLO/ONNX detection models and write no `camera_events`.
 - Never commit models (`.onnx`/`.pt`), venvs, or `.env` files — they are local-only and gitignored.
+- Only the OpenCV service (`gate-vision`) opens cameras; pages consume its stream and never open a device themselves.
+- Stream URLs must be private LAN addresses (`rtsp://`/`http://` to RFC1918/loopback/mDNS only) — public addresses are rejected.
 
 ## Verify before done
 

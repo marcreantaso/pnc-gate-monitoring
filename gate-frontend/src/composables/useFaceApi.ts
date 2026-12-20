@@ -23,8 +23,10 @@ export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
   async function startCamera(): Promise<void> {
     error.value = '';
     try {
-      await ensureModelsLoaded();
-      ready.value = true;
+      // Camera first: face-api/TensorFlow model loading must never block
+      // (or crash) the camera. Enrollment no longer uses browser models
+      // at all; the terminal's liveness loads them lazily in the
+      // background and degrades with a readable note if unavailable.
       stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
         audio: false,
@@ -34,6 +36,13 @@ export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
         await videoRef.value.play();
       }
       cameraActive.value = true;
+      void ensureModelsLoaded()
+        .then(() => {
+          ready.value = true;
+        })
+        .catch(() => {
+          error.value = 'Face models unavailable in this browser — liveness checks are disabled, camera capture still works.';
+        });
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Camera or model initialization failed.';
       stopCamera();

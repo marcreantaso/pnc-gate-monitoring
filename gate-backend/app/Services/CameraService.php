@@ -49,9 +49,9 @@ class CameraService
      * service verifies the HMAC and strips identities when the payload
      * does not allow them, so names never depend on client-side hiding.
      *
-     * @return array{token: string, wsUrl: string, expiresAt: string, canSeeIdentities: bool}
+     * @return array{token: string, wsUrl: string, expiresAt: string, canSeeIdentities: bool, source: string}
      */
-    public function recognitionToken(bool $canSeeIdentities): array
+    public function recognitionToken(bool $canSeeIdentities, string $source = 'webcam'): array
     {
         $expires = now()->addSeconds(60);
         $payload = rtrim(strtr(base64_encode(json_encode([
@@ -60,12 +60,42 @@ class CameraService
         ])), '+/', '-_'), '=');
         $secret = (string) (config('gate.vision.identity_secret') ?: config('app.key'));
         $signature = hash_hmac('sha256', $payload, $secret);
+        $wsUrl = (string) config('gate.vision.ws_url');
 
         return [
             'token' => $payload.'.'.$signature,
-            'wsUrl' => (string) config('gate.vision.ws_url'),
+            'wsUrl' => $wsUrl.(str_contains($wsUrl, '?') ? '&' : '?').'source='.urlencode($source),
             'expiresAt' => $expires->toJSON(),
             'canSeeIdentities' => $canSeeIdentities,
+            'source' => $source,
+        ];
+    }
+
+    /**
+     * Vision-service source id + capture config for a camera row.
+     * The stream URL is decrypted here (server-side only) and handed to
+     * the vision service directly; it is never sent to the browser.
+     *
+     * @return array{source_id: string, type: string, url: ?string, rotation: int, mirror: bool}
+     */
+    public function sourceConfig(Camera $camera): array
+    {
+        if ($camera->source_type !== 'stream') {
+            return [
+                'source_id' => 'webcam',
+                'type' => 'webcam',
+                'url' => null,
+                'rotation' => 0,
+                'mirror' => false,
+            ];
+        }
+
+        return [
+            'source_id' => 'camera-'.$camera->id,
+            'type' => 'stream',
+            'url' => $camera->rtsp_url_encrypted,
+            'rotation' => (int) ($camera->rotation ?? 0),
+            'mirror' => (bool) ($camera->mirror ?? false),
         ];
     }
 

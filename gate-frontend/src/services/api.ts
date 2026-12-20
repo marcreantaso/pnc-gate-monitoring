@@ -183,8 +183,18 @@ export const gateApi = {
     return data.data;
   },
 
-  async getRecognitionToken(): Promise<{ token: string; wsUrl: string; expiresAt: string; canSeeIdentities: boolean; galleryCount: number }> {
-    const { data } = await http.post<{ data: { token: string; wsUrl: string; expiresAt: string; canSeeIdentities: boolean; galleryCount: number } }>('/api/cameras/recognition-token');
+  async getRecognitionToken(cameraId?: number): Promise<{ token: string; wsUrl: string; expiresAt: string; canSeeIdentities: boolean; galleryCount: number; source: string }> {
+    const { data } = await http.post<{ data: { token: string; wsUrl: string; expiresAt: string; canSeeIdentities: boolean; galleryCount: number; source: string } }>('/api/cameras/recognition-token', cameraId ? { camera_id: cameraId } : {});
+    return data.data;
+  },
+
+  async testCameraConnection(payload: { sourceType: 'webcam' | 'stream'; rtspUrl?: string; rotation: number; mirror: boolean }): Promise<import('../types').SourceTestResult> {
+    const { data } = await http.post<{ data: import('../types').SourceTestResult }>('/api/cameras/test-connection', {
+      source_type: payload.sourceType,
+      rtsp_url: payload.rtspUrl || undefined,
+      rotation: payload.rotation,
+      mirror: payload.mirror,
+    });
     return data.data;
   },
 
@@ -360,11 +370,14 @@ export const gateApi = {
     return data.data;
   },
 
-  async createCamera(payload: { name: string; gateId: number | null; rtspUrl: string; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
+  async createCamera(payload: { name: string; gateId: number | null; sourceType: 'webcam' | 'stream'; rtspUrl: string; rotation: number; mirror: boolean; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
     const { data } = await http.post<{ data: CameraRecord }>('/api/cameras', {
       name: payload.name,
       gate_id: payload.gateId,
-      rtsp_url: payload.rtspUrl,
+      source_type: payload.sourceType,
+      rtsp_url: payload.rtspUrl || undefined,
+      rotation: payload.rotation,
+      mirror: payload.mirror,
       gateway_stream_key: payload.gatewayStreamKey,
       enabled: payload.enabled,
       line_config: payload.lineConfig,
@@ -372,11 +385,14 @@ export const gateApi = {
     return data.data;
   },
 
-  async updateCamera(id: number, payload: { name: string; gateId: number | null; rtspUrl: string; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
+  async updateCamera(id: number, payload: { name: string; gateId: number | null; sourceType: 'webcam' | 'stream'; rtspUrl: string; rotation: number; mirror: boolean; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
     const { data } = await http.put<{ data: CameraRecord }>(`/api/cameras/${id}`, {
       name: payload.name,
       gate_id: payload.gateId,
+      source_type: payload.sourceType,
       rtsp_url: payload.rtspUrl || undefined,
+      rotation: payload.rotation,
+      mirror: payload.mirror,
       gateway_stream_key: payload.gatewayStreamKey,
       enabled: payload.enabled,
       line_config: payload.lineConfig,
