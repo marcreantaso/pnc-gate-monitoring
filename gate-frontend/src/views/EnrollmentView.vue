@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import StudentCsvTools from '../components/people/StudentCsvTools.vue';
-import { useFaceApi } from '../composables/useFaceApi';
+import FaceLabelOverlay from '../components/cameras/FaceLabelOverlay.vue';
+import { gateApi } from '../services/api';
 import { useEnrollmentStore } from '../stores/enrollment';
-import type { CredentialType } from '../types';
+import type { CameraRecord, CredentialType, FaceDetection } from '../types';
 import { formatDateTime } from '../utils/datetime';
 
 const enrollment = useEnrollmentStore();
@@ -22,14 +23,105 @@ const section = ref('');
 const credType = ref<CredentialType>('BARCODE');
 const credValue = ref('');
 const consentChecked = ref(false);
-const videoRef = ref<HTMLVideoElement | null>(null);
-const {
-  cameraActive,
-  error: faceError,
-  startCamera,
-  stopCamera,
-  captureFrameBlob,
-} = useFaceApi(videoRef);
+
+// Service-stream camera: only the OpenCV service opens cameras, so the
+// preview, face box, and quality values here are exactly what gets accepted.
+const cameras = ref<CameraRecord[]>([]);
+const sourceId = ref<string>('webcam');
+const streaming = ref(false);
+const streamError = ref('');
+const frameSrc = ref('');
+const detections = ref<FaceDetection[]>([]);
+const frameWidth = ref(640);
+const frameHeight = ref(480);
+const framesReceived = ref(false);
+const lastCaptureNote = ref('');
+let streamSocket: WebSocket | null = null;
+
+const bestDetection = computed(() =>
+  detections.value.reduce<FaceDetection | null>(
+    (best, d) => (!best || d.box[2] * d.box[3] > best.box[2] * best.box[3] ? d : best),
+    null,
+  ),
+);
+
+const selfChecks = computed(() => {
+  const q = bestDetection.value?.quality;
+  return [
+    { label: 'Service reachable', ok: streaming.value ? true : null, detail: streaming.value ? 'connected' : streamError.value || 'not started' },
+    { label: 'Camera frame received', ok: framesReceived.value ? true : streaming.value ? false : null, detail: framesReceived.value ? `${frameWidth.value}×${frameHeight.value}` : 'no frames yet' },
+    { label: 'Face found', ok: detections.value.length ? true : framesReceived.value ? false : null, detail: detections.value.length ? `${detections.value.length} face(s)` : 'no face in frame' },
+    { label: 'Quality: face width', ok: q ? q.width >= 80 : null, detail: q ? `${q.width}px (need ≥80px)` : '—' },
+    { label: 'Quality: sharpness', ok: q ? q.sharpness >= 30 : null, detail: q ? `${q.sharpness} (need ≥30)` : '—' },
+    { label: 'Quality: frontal pose', ok: q ? q.frontal : null, detail: q ? (q.frontal ? 'frontal' : 'not frontal') : '—' },
+    { label: 'Embedding valid', ok: lastCaptureNote.value.startsWith('Saved') ? true : lastCaptureNote.value ? false : null, detail: lastCaptureNote.value || 'pending capture' },
+  ];
+});
+
+const captureReady = computed(() =>
+  Boolean(consentChecked.value && streaming.value && framesReceived.value && bestDetection.value?.quality?.ok && !enrollment.busy));
+
+function stopStream() {
+  streamSocket?.close();
+  streamSocket = null;
+  streaming.value = false;
+  frameSrc.value = '';
+  detections.value = [];
+  framesReceived.value = false;
+}
+
+async function startStream() {
+  stopStream();
+  streamError.value = '';
+  lastCaptureNote.value = '';
+  try {
+    const cameraId = sourceId.value === 'webcam' ? undefined : Number(sourceId.value);
+    const session = await gateApi.getRecognitionToken(cameraId);
+    const ws = new WebSocket(`${session.wsUrl}&token=${encodeURIComponent(session.token)}`);
+    streamSocket = ws;
+    ws.onopen = () => {
+      streaming.value = true;
+    };
+    ws.onerror = () => {
+      streamError.value = 'Recognition service offline. Start gate-vision (python3 main.py) and retry.';
+      streaming.value = false;
+    };
+    ws.onclose = () => {
+      if (streamSocket === ws) {
+        streaming.value = false;
+        streamSocket = null;
+      }
+    };
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data)) as {
+          type?: string; message?: string; frame?: string | null;
+          width?: number; height?: number; detections?: FaceDetection[];
+        };
+        if (msg.type === 'frame') {
+          if (msg.frame) frameSrc.value = `data:image/jpeg;base64,${msg.frame}`;
+          if (msg.width && msg.height) {
+            frameWidth.value = msg.width;
+            frameHeight.value = msg.height;
+          }
+          detections.value = msg.detections ?? [];
+          framesReceived.value = true;
+          streamError.value = '';
+        } else if (msg.message) {
+          streamError.value = msg.message;
+        }
+      } catch {
+        // Ignore malformed frames; the stream keeps running.
+      }
+    };
+  } catch {
+    streamError.value = 'Could not start a recognition session. Is the backend/OpenCV service running?';
+  }
+}
+
+watch(sourceId, () => {
+  if (streaming.value) void startStream();
+});
 
 onMounted(async () => {
   await enrollment.fetchUsers();
@@ -37,7 +129,14 @@ onMounted(async () => {
     selectedId.value = enrollment.users[0].id;
     consentChecked.value = Boolean(enrollment.users[0].faceProfile.consentedAt);
   }
+  try {
+    cameras.value = (await gateApi.getCameras()).filter((c) => c.enabled);
+  } catch {
+    cameras.value = [];
+  }
 });
+
+onUnmounted(stopStream);
 
 async function addPerson() {
   const created = await enrollment.createUser({
@@ -75,11 +174,13 @@ async function assignCredential() {
 }
 
 async function captureFace() {
-  if (!selected.value || !consentChecked.value) return;
-  const frame = await captureFrameBlob();
-  if (frame) {
-    await enrollment.enrollFace(selected.value.id, true, frame);
-  }
+  if (!selected.value || !consentChecked.value || !frameSrc.value) return;
+  lastCaptureNote.value = '';
+  const frame = await (await fetch(frameSrc.value)).blob();
+  await enrollment.enrollFace(selected.value.id, true, frame);
+  lastCaptureNote.value = enrollment.error
+    ? enrollment.error
+    : `Saved sample #${selected.value.faceProfile.samplesCount} — embedding valid (sface)`;
 }
 </script>
 
@@ -195,24 +296,42 @@ async function captureFace() {
 
       <div class="border-t border-[var(--border)] pt-4 space-y-3">
         <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Face Profile</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-          <video ref="videoRef" autoplay muted playsinline class="w-full h-40 rounded-[var(--radius-input)] bg-[var(--bg)] border border-[var(--border)] object-cover" />
+        <div class="flex flex-wrap items-center gap-2">
+          <select v-model="sourceId" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs focus:border-[var(--brand-500)]">
+            <option value="webcam">Laptop webcam (service)</option>
+            <option v-for="c in cameras" :key="c.id" :value="String(c.id)">{{ c.name }}{{ c.sourceType === 'stream' ? ' (stream)' : '' }}</option>
+          </select>
+          <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold cursor-pointer" @click="streaming ? stopStream() : startStream()">
+            {{ streaming ? 'Stop Stream' : 'Start Stream' }}
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+          <div class="relative aspect-video overflow-hidden rounded-[var(--radius-input)] bg-[var(--bg)] border border-[var(--border)]">
+            <img v-if="frameSrc" :src="frameSrc" alt="Camera feed" class="h-full w-full object-contain" />
+            <FaceLabelOverlay :detections="detections" :frame-width="frameWidth" :frame-height="frameHeight" />
+            <div v-if="!frameSrc" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">No stream — pick a source and Start Stream</div>
+          </div>
           <div class="space-y-2.5">
             <label class="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer">
               <input v-model="consentChecked" type="checkbox" class="accent-[var(--brand-500)]" />
               <span>Biometric consent</span>
             </label>
+            <ul class="space-y-1 text-xs">
+              <li v-for="check in selfChecks" :key="check.label" class="flex items-center justify-between gap-2">
+                <span class="text-[var(--text-muted)]">{{ check.label }}</span>
+                <span :class="['font-semibold', check.ok === true ? 'text-[var(--success)]' : check.ok === false ? 'text-[var(--danger)]' : 'text-[var(--text-muted)]']">
+                  {{ check.ok === true ? '✓' : check.ok === false ? '✗' : '–' }} {{ check.detail }}
+                </span>
+              </li>
+            </ul>
+            <p v-if="streamError" class="text-xs font-semibold text-[var(--danger)]">{{ streamError }}</p>
             <div class="flex flex-wrap gap-2">
-              <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold cursor-pointer" @click="cameraActive ? stopCamera() : startCamera()">
-                {{ cameraActive ? 'Stop Camera' : 'Start Camera' }}
-              </button>
-              <button type="button" :disabled="!consentChecked || !cameraActive || enrollment.busy" class="rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] disabled:opacity-40 cursor-pointer" @click="captureFace">
-                Capture Face
+              <button type="button" :disabled="!captureReady" class="rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] disabled:opacity-40 cursor-pointer" @click="captureFace">
+                Capture Sample
               </button>
             </div>
             <p class="font-mono-tabular text-xs text-[var(--text-muted)]">Samples: {{ selected.faceProfile.samplesCount }}</p>
             <p v-if="selected.faceProfile.reenrollRequired" class="text-xs font-semibold text-[var(--warning)]">Re-enroll required — this face was enrolled with the old model and will not match. Capture a new face to re-enroll.</p>
-            <p v-if="faceError" class="text-xs font-semibold text-[var(--danger)]">{{ faceError }}</p>
           </div>
         </div>
       </div>

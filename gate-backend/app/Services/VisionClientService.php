@@ -47,6 +47,54 @@ class VisionClientService
     }
 
     /**
+     * Ask the vision service to open (or keep open) a capture source.
+     * Stream URLs travel only from Laravel to the service on localhost.
+     *
+     * @param  array{source_id: string, type: string, url: ?string, rotation: int, mirror: bool}  $source
+     */
+    public function openSource(array $source): void
+    {
+        $url = rtrim((string) config('gate.vision.service_url'), '/').'/sources/open';
+
+        try {
+            Http::timeout(10)->acceptJson()->post($url, $source);
+        } catch (ConnectionException) {
+            // The WebSocket stream reports "service offline" readably;
+            // failing to pre-open a source must not break the session.
+        }
+    }
+
+    /**
+     * Ask the vision service to test-open a source for a few seconds.
+     *
+     * @param  array{type: string, url: ?string, rotation: int, mirror: bool}  $source
+     * @return array{ok: bool, reason: ?string, width: ?int, height: ?int, fps: ?float, previewFrame: ?string}
+     */
+    public function testSource(array $source): array
+    {
+        $url = rtrim((string) config('gate.vision.service_url'), '/').'/sources/test';
+
+        try {
+            $response = Http::timeout(15)->acceptJson()->post($url, $source);
+        } catch (ConnectionException) {
+            return ['ok' => false, 'reason' => 'Vision service offline. Is gate-vision running?', 'width' => null, 'height' => null, 'fps' => null, 'previewFrame' => null];
+        }
+
+        if (!$response->successful()) {
+            return ['ok' => false, 'reason' => 'Vision service returned HTTP '.$response->status().'.', 'width' => null, 'height' => null, 'fps' => null, 'previewFrame' => null];
+        }
+
+        return [
+            'ok' => (bool) ($response->json('ok') ?? false),
+            'reason' => $response->json('reason'),
+            'width' => $response->json('width'),
+            'height' => $response->json('height'),
+            'fps' => $response->json('fps'),
+            'previewFrame' => $response->json('previewFrame'),
+        ];
+    }
+
+    /**
      * @return array{status: string, modelsLoaded: bool, galleryCount: int, cameraOpen: bool}
      */
     public function health(): array

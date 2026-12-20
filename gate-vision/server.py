@@ -5,11 +5,18 @@ Binds 127.0.0.1 only, holds no database. Laravel owns all data and
 decisions; this service only computes embeddings and labels.
 The camera view is informational: it never opens a gate.
 
+Only this service opens cameras. Sources (laptop webcam or a stream URL
+such as an IP camera / iPhone app) each get one capture thread keeping
+only the latest frame; enrollment and the live view consume the same
+service stream, so two programs never fight for one device.
+
 Endpoints:
   GET  /health          (HTTP_PORT, default 8766)
   POST /embed           raw JPEG body -> {ok, embedding, quality, reason}
-  WS   /stream?token=.. (WS_PORT, default 8765) frame + detections;
-       identities stripped unless the Laravel-issued token allows them.
+  POST /sources/open    {source_id, type, url?, rotation, mirror} -> register source (opens on first client, releases after the last)
+  POST /sources/test    same config -> {ok, width, height, fps, previewFrame, reason}
+  WS   /stream?token=..&source=<id>  frame + detections; identities
+       stripped unless the Laravel-issued token allows them.
 """
 
 import asyncio
@@ -17,6 +24,7 @@ import atexit
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import signal
@@ -42,6 +50,8 @@ WS_PORT = int(os.environ.get("VISION_WS_PORT", "8765"))
 IDENTITY_SECRET = os.environ.get("VISION_IDENTITY_SECRET") or os.environ.get("VISION_INTERNAL_SECRET", "")
 COSINE_THRESHOLD = float(os.environ.get("FACE_COSINE_THRESHOLD", "0.45"))
 MARGIN = float(os.environ.get("FACE_MARGIN", "0.08"))
+MAX_WIDTH = 1280
+DEFAULT_SOURCE_ID = "webcam"
 
 detector = None
 recognizer = None
@@ -114,13 +124,299 @@ def embed_jpeg(data: bytes):
     return True, embed_face(frame, face), quality, None
 
 
-# ---- shared state -------------------------------------------------------
+# ---- stream URL validation (defense in depth; Laravel enforces too) ------
+
+def validate_stream_url(url):
+    """Only rtsp/http URLs pointing at private LAN or loopback addresses."""
+    if not url or not isinstance(url, str):
+        return False, "Stream URL is required."
+    parsed = urlparse(url)
+    if parsed.scheme not in ("rtsp", "http"):
+        return False, "Stream URL must start with rtsp:// or http://."
+    host = parsed.hostname or ""
+    if not host:
+        return False, "Stream URL must include a host."
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback:
+            return True, None
+        return False, "Stream URL must point to a private LAN address, not a public address."
+    except ValueError:
+        pass
+    lower = host.lower()
+    if lower == "localhost" or lower.endswith(".local") or "." not in host:
+        return True, None
+    return False, "Stream URL host cannot be verified as a private LAN address."
+
+
+def transform_frame(frame, rotation=0, mirror=False):
+    if mirror:
+        frame = cv2.flip(frame, 1)
+    if rotation == 90:
+        frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
+    elif rotation == 180:
+        frame = cv2.rotate(frame, cv2.ROTATE_180)
+    elif rotation == 270:
+        frame = cv2.rotate(frame, cv2.ROTATE_90_COUNTERCLOCKWISE)
+    return frame
+
+
+def open_capture(config):
+    if config.get("type") == "stream":
+        cap = cv2.VideoCapture(config["url"], cv2.CAP_FFMPEG)
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        return cap
+    return cv2.VideoCapture(int(config.get("webcam_index", 0)))
+
+
+def default_source_config():
+    rtsp = os.environ.get("RTSP_URL", "")
+    if rtsp:
+        return {"type": "stream", "url": rtsp, "rotation": 0, "mirror": False}
+    return {"type": "webcam", "webcam_index": int(os.environ.get("WEBCAM_INDEX", "0")), "rotation": 0, "mirror": False}
+
+
+# ---- capture sources -----------------------------------------------------
+
+class SourceCapture:
+    """One capture thread per source; keeps only the latest frame."""
+
+    def __init__(self, source_id, config):
+        self.source_id = source_id
+        self.config = config
+        self.latest_frame = None
+        self.latest_at = 0.0
+        self.lock = threading.Lock()
+        self.stop_event = threading.Event()
+        self.thread = None
+        self.frame_times = deque(maxlen=300)
+
+    def start(self):
+        if self.thread is not None and self.thread.is_alive():
+            return
+        self.stop_event.clear()
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        self.thread.start()
+
+    def stop(self):
+        self.stop_event.set()
+        thread = self.thread
+        if thread is not None and thread.is_alive() and thread is not threading.current_thread():
+            thread.join(timeout=3)
+
+    def is_running(self):
+        return self.thread is not None and self.thread.is_alive()
+
+    def get_frame(self):
+        with self.lock:
+            return self.latest_frame, self.latest_at
+
+    def is_open(self):
+        return self.latest_frame is not None and (time.time() - self.latest_at) < 3.0
+
+    def fps(self):
+        cutoff = time.time() - 2.0
+        while self.frame_times and self.frame_times[0] < cutoff:
+            self.frame_times.popleft()
+        return round(len(self.frame_times) / 2.0, 1)
+
+    def _loop(self):
+        cap = None
+        delay = 1.0
+        try:
+            while not self.stop_event.is_set():
+                if cap is None or not cap.isOpened():
+                    print(f"capture[{self.source_id}]: opening source (retry in {delay:.0f}s if it fails)", flush=True)
+                    cap = open_capture(self.config)
+                    if cap is None or not cap.isOpened():
+                        if self.stop_event.wait(delay):
+                            break
+                        delay = min(delay * 2, 30.0)
+                        continue
+                ok, frame = cap.read()
+                if not ok or frame is None:
+                    cap.release()
+                    cap = None
+                    continue
+                delay = 1.0
+                if frame.shape[1] > MAX_WIDTH:
+                    frame = cv2.resize(frame, (MAX_WIDTH, int(frame.shape[0] * MAX_WIDTH / frame.shape[1])))
+                frame = transform_frame(frame, int(self.config.get("rotation", 0)), bool(self.config.get("mirror", False)))
+                with self.lock:
+                    self.latest_frame = frame
+                    self.latest_at = time.time()
+                self.frame_times.append(time.time())
+        finally:
+            if cap is not None:
+                cap.release()
+            with self.lock:
+                self.latest_frame = None
+                self.latest_at = 0.0
+            print(f"capture[{self.source_id}]: released", flush=True)
+
+
+RELEASE_DELAY = float(os.environ.get("CAMERA_RELEASE_DELAY", "10"))
+
+
+class SourceManager:
+    """Per-source lazy lifecycle: a source's device is opened on the
+    first acquire() and released RELEASE_DELAY seconds after the last
+    release(). register() alone never opens a device."""
+
+    def __init__(self):
+        self.sources: dict[str, SourceCapture] = {}
+        self.lock = threading.Lock()
+        self._clients: dict[str, int] = {}
+        self._timers: dict[str, threading.Timer] = {}
+
+    def register(self, source_id, config):
+        old = None
+        with self.lock:
+            existing = self.sources.get(source_id)
+            if existing is not None and existing.config == config:
+                return existing
+            old = existing
+            source = SourceCapture(source_id, config)
+            self.sources[source_id] = source
+            self._clients.setdefault(source_id, 0)
+        if old is not None:
+            # Config changed: stop the old capture so its thread does
+            # not keep holding the device under the replaced entry.
+            old.stop()
+        return source
+
+    def get(self, source_id):
+        with self.lock:
+            return self.sources.get(source_id)
+
+    def acquire(self, source_id):
+        with self.lock:
+            source = self.sources.get(source_id)
+            if source is None:
+                return None
+            self._clients[source_id] = self._clients.get(source_id, 0) + 1
+            timer = self._timers.pop(source_id, None)
+            if timer is not None:
+                timer.cancel()
+        source.start()
+        return source
+
+    def release(self, source_id):
+        with self.lock:
+            count = self._clients.get(source_id, 0)
+            if count <= 0:
+                return
+            self._clients[source_id] = count - 1
+            if count - 1 > 0:
+                return
+            old_timer = self._timers.pop(source_id, None)
+            if old_timer is not None:
+                old_timer.cancel()
+            timer = threading.Timer(RELEASE_DELAY, self._expire, args=(source_id,))
+            timer.daemon = True
+            self._timers[source_id] = timer
+            timer.start()
+
+    def _expire(self, source_id):
+        with self.lock:
+            if self._clients.get(source_id, 0) > 0:
+                return
+            self._timers.pop(source_id, None)
+            source = self.sources.get(source_id)
+        if source is not None:
+            print(f"capture[{source_id}]: no clients for {RELEASE_DELAY:.0f}s, releasing camera", flush=True)
+            source.stop()
+
+    def stop_all(self):
+        with self.lock:
+            timers = list(self._timers.values())
+            self._timers.clear()
+            all_sources = list(self.sources.values())
+        for timer in timers:
+            timer.cancel()
+        for source in all_sources:
+            source.stop()
+
+
+sources = SourceManager()
+
+
+def _live_source_for(config):
+    """A running source already holding this device, if any."""
+    with sources.lock:
+        candidates = list(sources.sources.values())
+    for source in candidates:
+        if not source.is_running():
+            continue
+        same_device = (
+            source.config.get("type") == config.get("type")
+            and source.config.get("url") == config.get("url")
+            and source.config.get("webcam_index", 0) == config.get("webcam_index", 0)
+        )
+        if same_device:
+            return source
+    return None
+
+
+def test_source(config, timeout_s=5.0):
+    """Open a source briefly: report resolution/fps/preview or a readable reason."""
+    if config.get("type") == "stream":
+        ok_url, reason = validate_stream_url(config.get("url", ""))
+        if not ok_url:
+            return {"ok": False, "reason": reason, "width": None, "height": None, "fps": None, "previewFrame": None}
+    live = _live_source_for(config)
+    if live is not None:
+        frame, _at = live.get_frame()
+        if frame is None:
+            return {"ok": False, "reason": "Camera is in use by the live view — frames not ready yet. Wait a moment or stop the live view.", "width": None, "height": None, "fps": None, "previewFrame": None}
+        ok_jpg, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+        height, width = frame.shape[:2]
+        return {"ok": True, "reason": None, "width": int(width), "height": int(height), "fps": live.fps(), "previewFrame": base64.b64encode(encoded.tobytes()).decode() if ok_jpg else None}
+    cap = open_capture(config)
+    if cap is None or not cap.isOpened():
+        return {"ok": False, "reason": "Could not open the stream (unreachable or authentication failed). Check the URL, credentials, and that the device is on the same network.", "width": None, "height": None, "fps": None, "previewFrame": None}
+
+    deadline = time.time() + timeout_s
+    timestamps = []
+    preview = None
+    width = height = None
+    try:
+        while time.time() < deadline:
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                time.sleep(0.05)
+                continue
+            timestamps.append(time.time())
+            frame = transform_frame(frame, int(config.get("rotation", 0)), bool(config.get("mirror", False)))
+            if preview is None:
+                preview = frame.copy()
+                height, width = frame.shape[:2]
+            if len(timestamps) >= 10:
+                break
+    finally:
+        cap.release()
+
+    if preview is None:
+        return {"ok": False, "reason": "Connected but no frames arrived within 5 seconds (invalid data or timeout). Check the codec (H.264), path (/stream1 vs /stream2), and credentials.", "width": None, "height": None, "fps": None, "previewFrame": None}
+
+    fps = None
+    if len(timestamps) >= 2:
+        fps = round((len(timestamps) - 1) / max(0.001, timestamps[-1] - timestamps[0]), 1)
+    ok_jpg, encoded = cv2.imencode(".jpg", preview, [cv2.IMWRITE_JPEG_QUALITY, 70])
+    return {
+        "ok": True,
+        "reason": None,
+        "width": int(width),
+        "height": int(height),
+        "fps": fps,
+        "previewFrame": base64.b64encode(encoded.tobytes()).decode() if ok_jpg else None,
+    }
+
+
+# ---- gallery --------------------------------------------------------------
 
 gallery: dict = {}
 gallery_lock = threading.Lock()
-latest_frame = None
-latest_frame_at = 0.0
-capture_lock = threading.Lock()
 processed_times = deque(maxlen=240)
 
 
@@ -143,113 +439,9 @@ def gallery_info(uid):
         return dict(info) if info else None
 
 
-def camera_open() -> bool:
-    return latest_frame is not None and (time.time() - latest_frame_at) < 3.0
-
-
-def open_capture():
-    rtsp = os.environ.get("RTSP_URL", "")
-    if rtsp:
-        cap = cv2.VideoCapture(rtsp, cv2.CAP_FFMPEG)
-        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-        return cap
-    return cv2.VideoCapture(int(os.environ.get("WEBCAM_INDEX", "0")))
-
-
-capture_stop = threading.Event()
-capture_thread: threading.Thread | None = None
-capture_state_lock = threading.Lock()
-ws_client_count = 0
-release_timer: threading.Timer | None = None
-RELEASE_DELAY = float(os.environ.get("CAMERA_RELEASE_DELAY", "10"))
-
-
-def capture_loop():
-    global latest_frame, latest_frame_at
-    cap = None
-    try:
-        while not capture_stop.is_set():
-            if cap is None or not cap.isOpened():
-                print("capture: camera not open, retrying in 2s", flush=True)
-                if capture_stop.wait(2):
-                    break
-                cap = open_capture()
-                continue
-            ok, frame = cap.read()
-            if not ok or frame is None:
-                cap.release()
-                cap = None
-                continue
-            if frame.shape[1] > 960:
-                frame = cv2.resize(frame, (960, int(frame.shape[0] * 960 / frame.shape[1])))
-            with capture_lock:
-                latest_frame = frame
-                latest_frame_at = time.time()
-    finally:
-        if cap is not None:
-            cap.release()
-        with capture_lock:
-            latest_frame = None
-            latest_frame_at = 0.0
-        print("capture: released", flush=True)
-
-
-def _start_capture_locked():
-    global capture_thread
-    if capture_thread is not None and capture_thread.is_alive():
-        return
-    capture_stop.clear()
-    capture_thread = threading.Thread(target=capture_loop, daemon=True)
-    capture_thread.start()
-
-
-def _stop_capture():
-    global release_timer
-    with capture_state_lock:
-        if release_timer is not None:
-            release_timer.cancel()
-            release_timer = None
-    capture_stop.set()
-    thread = capture_thread
-    if thread is not None and thread.is_alive():
-        thread.join(timeout=3)
-
-
-def client_connected():
-    global ws_client_count, release_timer
-    with capture_state_lock:
-        ws_client_count += 1
-        if release_timer is not None:
-            release_timer.cancel()
-            release_timer = None
-        _start_capture_locked()
-
-
-def _release_if_idle():
-    global release_timer
-    with capture_state_lock:
-        if ws_client_count > 0:
-            return
-        release_timer = None
-    print("capture: no clients for %.0fs, releasing camera" % RELEASE_DELAY, flush=True)
-    _stop_capture()
-
-
-def client_disconnected():
-    global ws_client_count, release_timer
-    with capture_state_lock:
-        ws_client_count = max(0, ws_client_count - 1)
-        if ws_client_count > 0:
-            return
-        if release_timer is not None:
-            release_timer.cancel()
-        release_timer = threading.Timer(RELEASE_DELAY, _release_if_idle)
-        release_timer.daemon = True
-        release_timer.start()
-
-
-def release_capture():
-    _stop_capture()
+def default_source_open() -> bool:
+    source = sources.get(DEFAULT_SOURCE_ID)
+    return bool(source and source.is_open())
 
 
 def _handle_signal(signum, frame):
@@ -257,7 +449,7 @@ def _handle_signal(signum, frame):
     # (often an asyncio task), where raising SystemExit gets swallowed
     # by the event loop. Release explicitly, then exit the process.
     print(f"signal {signum}: releasing camera and shutting down", flush=True)
-    release_capture()
+    sources.stop_all()
     os._exit(0)
 
 
@@ -275,13 +467,11 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker):
     assignments = tracker.update([f["box"] for f in faces])
     detections = []
     for face, (track_id, need_check) in zip(faces, assignments):
-        ok, _reason, _quality = assess_quality(frame, face)
+        ok, quality_reason, quality = assess_quality(frame, face)
         if ok and need_check and models_error is None:
             embedding = embed_face(frame, face)
             match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
             tracker.record_candidate(track_id, match["user_id"])
-        elif ok and not need_check:
-            pass  # confirmed/recent tracks are not re-embedded every frame
         state, uid = tracker.state(track_id)
         identity = None
         if state == "recognized" and can_see_identities:
@@ -301,12 +491,13 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker):
             "trackId": track_id,
             "state": state,
             "identity": identity,
+            "quality": {**quality, "ok": ok, "reason": quality_reason},
         })
     processed_times.append(time.time())
     return detections
 
 
-# ---- HTTP: /health, /embed, /reload-gallery -----------------------------
+# ---- HTTP: /health, /embed, /sources/* ------------------------------------
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
@@ -320,38 +511,89 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _body_json(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(length) if length > 0 else b""
+        try:
+            return json.loads(raw or b"{}")
+        except Exception:
+            return {}
+
     def do_GET(self):
         if self.path == "/health":
+            with sources.lock:
+                source_list = [
+                    {"id": sid, "cameraOpen": src.is_open(), "fps": src.fps()}
+                    for sid, src in sources.sources.items()
+                ]
             self._send(200, {
                 "status": "ok" if models_error is None else "degraded",
                 "modelsLoaded": models_error is None,
                 "modelsError": models_error,
                 "galleryCount": len(gallery_embeddings()),
-                "cameraOpen": camera_open(),
+                "cameraOpen": default_source_open(),
                 "fps": round(fps_now(), 1),
+                "sources": source_list,
             })
         else:
             self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        length = int(self.headers.get("Content-Length", "0"))
-        data = self.rfile.read(length) if length > 0 else b""
+        if self.path == "/sources/open":
+            config = self._body_json()
+            source_id = str(config.get("source_id") or DEFAULT_SOURCE_ID)
+            source_type = config.get("type", "webcam")
+            if source_type == "stream":
+                ok_url, reason = validate_stream_url(config.get("url", ""))
+                if not ok_url:
+                    self._send(422, {"ok": False, "reason": reason})
+                    return
+            sources.register(source_id, {
+                "type": source_type,
+                "url": config.get("url"),
+                "webcam_index": config.get("webcam_index", 0),
+                "rotation": int(config.get("rotation", 0)),
+                "mirror": bool(config.get("mirror", False)),
+            })
+            print(f"sources: registered {source_id} ({source_type})", flush=True)
+            self._send(200, {"ok": True, "source_id": source_id})
+            return
+
+        if self.path == "/sources/test":
+            config = self._body_json()
+            print(f"sources/test: type={config.get('type')} rotation={config.get('rotation')} mirror={config.get('mirror')}", flush=True)
+            self._send(200, test_source({
+                "type": config.get("type", "webcam"),
+                "url": config.get("url"),
+                "webcam_index": config.get("webcam_index", 0),
+                "rotation": int(config.get("rotation", 0)),
+                "mirror": bool(config.get("mirror", False)),
+            }))
+            return
+
+        if self.path == "/reload-gallery":
+            self._body_json()
+            refresh_gallery()
+            self._send(200, {"galleryCount": len(gallery_embeddings())})
+            return
+
         if self.path == "/embed":
+            length = int(self.headers.get("Content-Length", "0"))
+            data = self.rfile.read(length) if length > 0 else b""
             if models_error:
                 self._send(503, {"ok": False, "embedding": None, "quality": {}, "reason": models_error})
                 return
             ok, embedding, quality, reason = embed_jpeg(data)
+            print(f"embed: ok={ok} quality={quality} reason={reason}", flush=True)
             self._send(200, {
                 "ok": ok,
                 "embedding": [round(float(v), 6) for v in embedding] if embedding is not None else None,
                 "quality": quality,
                 "reason": reason,
             })
-        elif self.path == "/reload-gallery":
-            refresh_gallery()
-            self._send(200, {"galleryCount": len(gallery_embeddings())})
-        else:
-            self._send(404, {"error": "not found"})
+            return
+
+        self._send(404, {"error": "not found"})
 
 
 def verify_token(token: str):
@@ -379,39 +621,46 @@ async def ws_handler(ws):
         path = getattr(ws, "path", "/stream")
     query = parse_qs(urlparse(path).query)
     token = (query.get("token") or [""])[0]
+    source_id = (query.get("source") or [DEFAULT_SOURCE_ID])[0]
     valid, can_see = verify_token(token)
     if IDENTITY_SECRET and not valid:
-        # Require a Laravel-issued token so every session is logged and
-        # attributable; boxes-only sessions carry identities=false.
         await ws.close(code=4401, reason="invalid or missing token")
         return
     if not IDENTITY_SECRET:
         can_see = False
     tracker = IoUVoteTracker()
-    client_connected()
-    print(f"ws: client connected (identities={'yes' if can_see else 'no'})", flush=True)
+    sources.acquire(source_id)
+    print(f"ws: client connected source={source_id} (identities={'yes' if can_see else 'no'})", flush=True)
     try:
         last_seen_frame = None
         while True:
-            with capture_lock:
-                frame = latest_frame
-                frame_at = latest_frame_at
+            source = sources.get(source_id)
+            if source is None:
+                await ws.send(json.dumps({
+                    "type": "status", "cameraOpen": False, "source": source_id,
+                    "message": f"Source '{source_id}' is not open. Open it from camera settings first.",
+                    "detections": [],
+                }))
+                await asyncio.sleep(0.5)
+                continue
+            frame, _at = source.get_frame()
             if frame is not None and frame is not last_seen_frame and models_error is None:
                 last_seen_frame = frame
                 detections = process_frame(frame, can_see, tracker)
                 ok_jpg, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
                 await ws.send(json.dumps({
                     "type": "frame",
+                    "source": source_id,
                     "width": int(frame.shape[1]),
                     "height": int(frame.shape[0]),
-                    "cameraOpen": camera_open(),
+                    "cameraOpen": source.is_open(),
                     "fps": round(fps_now(), 1),
                     "frame": base64.b64encode(encoded.tobytes()).decode() if ok_jpg else None,
                     "detections": detections,
                 }))
-            elif frame is None or not camera_open():
+            elif frame is None or not source.is_open():
                 await ws.send(json.dumps({
-                    "type": "status", "cameraOpen": False,
+                    "type": "status", "cameraOpen": False, "source": source_id,
                     "message": "Camera offline — waiting for frames…",
                     "detections": [],
                 }))
@@ -419,7 +668,7 @@ async def ws_handler(ws):
     except Exception:
         pass
     finally:
-        client_disconnected()
+        sources.release(source_id)
         print("ws: client disconnected", flush=True)
 
 
@@ -432,15 +681,16 @@ def gallery_refresh_loop():
 def main():
     load_models()
     refresh_gallery()
+    sources.register(DEFAULT_SOURCE_ID, default_source_config())
     signal.signal(signal.SIGINT, _handle_signal)
     signal.signal(signal.SIGTERM, _handle_signal)
-    atexit.register(release_capture)
+    atexit.register(sources.stop_all)
     threading.Thread(target=gallery_refresh_loop, daemon=True).start()
     threading.Thread(
         target=lambda: ThreadingHTTPServer(("127.0.0.1", HTTP_PORT), Handler).serve_forever(),
         daemon=True,
     ).start()
-    print(f"http on 127.0.0.1:{HTTP_PORT} (/health, /embed); ws on 127.0.0.1:{WS_PORT} (/stream)", flush=True)
+    print(f"http on 127.0.0.1:{HTTP_PORT} (/health, /embed, /sources/*); ws on 127.0.0.1:{WS_PORT} (/stream)", flush=True)
 
     async def run():
         from websockets.asyncio.server import serve
@@ -451,7 +701,7 @@ def main():
     try:
         asyncio.run(run())
     finally:
-        release_capture()
+        sources.stop_all()
 
 
 if __name__ == "__main__":

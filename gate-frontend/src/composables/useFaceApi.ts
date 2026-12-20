@@ -23,12 +23,22 @@ export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
   async function startCamera(): Promise<void> {
     error.value = '';
     try {
-      await ensureModelsLoaded();
-      ready.value = true;
+      // Camera first (owned by useCamera: single stream, released on
+      // unmount/route change/pagehide): face-api model loading must
+      // never block or crash the camera. Models load lazily in the
+      // background and degrade with a readable note if unavailable.
       const ok = await camera.start();
       if (!ok) {
         error.value = camera.error.value || 'Camera or model initialization failed.';
+        return;
       }
+      void ensureModelsLoaded()
+        .then(() => {
+          ready.value = true;
+        })
+        .catch(() => {
+          error.value = 'Face models unavailable in this browser — liveness checks are disabled, camera capture still works.';
+        });
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Camera or model initialization failed.';
       camera.stop();

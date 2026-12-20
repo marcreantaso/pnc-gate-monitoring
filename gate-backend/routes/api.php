@@ -43,6 +43,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/gates/{gate}/heartbeats', [GatesController::class, 'recordHeartbeat']);
     Route::post('/gates/{gate}/emergency-release', [GatesController::class, 'emergencyRelease'])->middleware('throttle:gate');
     Route::post('/cameras/recognition-token', [CamerasController::class, 'recognitionToken']);
+    Route::post('/cameras/test-connection', [CamerasController::class, 'testConnection']);
     Route::get('/cameras/features', [CamerasController::class, 'features']);
     Route::get('/cameras', [CamerasController::class, 'index']);
     Route::post('/cameras', [CamerasController::class, 'store']);

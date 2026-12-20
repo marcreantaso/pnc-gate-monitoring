@@ -1,40 +1,40 @@
-# Handoff — single-backend consolidation
+# Handoff — merge Reantaso into fix/camera-lifecycle
 
 ## What changed
 
-- Worked on `refactor/single-backend` from `origin/main` (25bda21);
-  local `main` was 33 commits behind and held stale fragments.
-- Backup: branch `backup/pre-refactor` (pushed), tag `pre-single-backend`,
-  mirror clone at `/tmp/opencode/pnc-gate-monitoring-mirror.git`.
-- One backend remains: `gate-backend/` (Laravel 11 + MySQL).
-  `laravel-backend/`, `server.ts`, root JS app gone (absent on origin;
-  origin `gate-backend` is a superset of both local fragments).
-- Deleted unreferenced root `public/assets/aistudio/` (20 PNGs).
-- Fixed `gate-backend/.env.example`: quoted `SEED_ADMIN_NAME`
-  (unquoted value broke dotenv parsing), `APP_DEBUG=false`.
-- `phpunit.xml`: `BROADCAST_CONNECTION=log` so tests never broadcast.
-- Hardened root `.gitignore` (vendor, `.mysql-run/`, test-results, DB files).
-- Root `README.md` / `AGENTS.md` / this file added.
+- Merged `origin/Reantaso` into `fix/camera-lifecycle` (never main).
+- `gate-vision/server.py`: kept Reantaso multi-source capture
+  (SourceCapture/SourceManager, URL validation, rotation/mirror,
+  `/sources/open`, `/sources/test`) and merged in the lazy lifecycle:
+  sources register without opening, open on first client
+  (`acquire`), release 10s after the last client (`release` timer),
+  `stop_all()` on SIGINT/SIGTERM/`atexit`.
+- Deleted single-camera globals (`latest_frame`, `capture_lock`,
+  zero-arg `open_capture`, `camera_open`, `client_connected/`disconnected)`;
+  all call sites now use per-source acquire/release.
+- `/sources/test` returns the live frame when the device is already
+  held instead of opening it twice. Config change stops the old capture.
+- `useFaceApi.ts`: camera-first via `useCamera`, models load lazily
+  in background (Reantaso intent + single-stream guarantee).
+- Added `gate-vision/tests/test_lifecycle.py` (fake capture factory).
 
-## Verification (2026-12-20, throwaway MySQL on :3307)
+## Verification (2026-12-20)
 
-- `php artisan migrate:fresh --seed` — 12 migrations pass.
-- `php artisan test` — 30 passed (83 assertions).
-- Frontend: `npm run lint`, `npm test` (13 passed), `npm run build` — pass.
-- Playwright (Chromium): login as ADMIN001 → dashboard → monitoring,
-  enrollment, gate terminal screenshots captured OK.
-  Note: use `localhost:5173`, not `127.0.0.1` — session cookies are
-  scoped to `domain=localhost`, otherwise login fails with 419.
+- No conflict markers repo-wide; `py_compile` + pyflakes clean.
+- `pytest gate-vision/tests` — 24 passed.
+- Live webcam: no holder before clients; opens on WS connect;
+  2 clients → close 1 stays on, close 2nd releases after ~10s;
+  SIGINT with client connected releases and exits;
+  `/sources/test` ok from live frame; public IP rejected;
+  10 start/stop cycles clean, `lsof /dev/video*` no Python holder.
+- Frontend build + lint + 13 Vitest pass; backend Pest 36 passed.
 
 ## Open issues
 
-- Fat controllers remain (`EnrollmentController` 256 lines) — Phase 3
-  service extraction not done; tests cover behavior, refactor later.
-- Historical Firebase blobs exist on other branches (`git log --all`);
-  no history rewrite done. Inspect for keys before any rotation decision.
-- Root workspace `package.json` + `bun.lock` kept (origin pattern);
-  npm is the documented manager in `gate-frontend/`.
+- Running service previously came from `~/Documents/pnc-gate-monitoring`;
+  restart it from this updated checkout.
+- Phase 3 fat-controller refactor still pending (see AGENTS.md rules).
 
 ## Next step
 
-Review PR for `refactor/single-backend`; merge to `main` when approved.
+Review the fix/camera-lifecycle PR, then merge to main.

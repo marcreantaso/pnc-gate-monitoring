@@ -13,6 +13,7 @@
 - Backend: PHP 8.3, Laravel 11, Sanctum, Reverb; Pest tests.
 - Frontend: Vue 3 + TypeScript + Vite + Pinia + Vue Router.
 - Vision: Python OpenCV service in `gate-vision/`; YOLO off by default.
+- Only the OpenCV service opens cameras; sources open on the first client and release after the last.
 
 ## Code standards
 
