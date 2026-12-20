@@ -1,5 +1,6 @@
 import * as faceapi from '@vladmandic/face-api';
-import { onUnmounted, ref, type Ref } from 'vue';
+import { ref, type Ref } from 'vue';
+import { useCamera } from './useCamera';
 
 let modelsPromise: Promise<void> | null = null;
 
@@ -16,43 +17,30 @@ async function ensureModelsLoaded(): Promise<void> {
 
 export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
   const ready = ref(false);
-  const cameraActive = ref(false);
   const error = ref('');
-  let stream: MediaStream | null = null;
+  const camera = useCamera(videoRef);
 
   async function startCamera(): Promise<void> {
     error.value = '';
     try {
       await ensureModelsLoaded();
       ready.value = true;
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      });
-      if (videoRef.value) {
-        videoRef.value.srcObject = stream;
-        await videoRef.value.play();
+      const ok = await camera.start();
+      if (!ok) {
+        error.value = camera.error.value || 'Camera or model initialization failed.';
       }
-      cameraActive.value = true;
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Camera or model initialization failed.';
-      stopCamera();
+      camera.stop();
     }
   }
 
   function stopCamera(): void {
-    if (stream) {
-      stream.getTracks().forEach((track) => track.stop());
-      stream = null;
-    }
-    if (videoRef.value) {
-      videoRef.value.srcObject = null;
-    }
-    cameraActive.value = false;
+    camera.stop();
   }
 
   async function captureFrameBlob(): Promise<Blob | null> {
-    if (!videoRef.value || !cameraActive.value) {
+    if (!videoRef.value || !camera.active.value) {
       error.value = 'Camera is not active.';
       return null;
     }
@@ -82,7 +70,7 @@ export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
 
   async function captureEmbedding(): Promise<number[] | null> {
     error.value = '';
-    if (!videoRef.value || !cameraActive.value) {
+    if (!videoRef.value || !camera.active.value) {
       error.value = 'Camera is not active.';
       return null;
     }
@@ -104,9 +92,5 @@ export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
     return Array.from(detection.descriptor);
   }
 
-  onUnmounted(() => {
-    stopCamera();
-  });
-
-  return { ready, cameraActive, error, startCamera, stopCamera, captureEmbedding, captureFrameBlob, captureFrameBase64 };
+  return { ready, cameraActive: camera.active, error, startCamera, stopCamera, captureEmbedding, captureFrameBlob, captureFrameBase64 };
 }

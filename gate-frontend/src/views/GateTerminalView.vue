@@ -60,6 +60,8 @@ watch(
 onUnmounted(() => {
   if (heartbeatTimer !== undefined) window.clearInterval(heartbeatTimer);
   stopLiveness();
+  stopScan();
+  stopCamera();
 });
 
 watch(

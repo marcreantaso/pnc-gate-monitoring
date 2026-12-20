@@ -13,11 +13,13 @@ Endpoints:
 """
 
 import asyncio
+import atexit
 import base64
 import hashlib
 import hmac
 import json
 import os
+import signal
 import threading
 import time
 from collections import deque
@@ -154,25 +156,109 @@ def open_capture():
     return cv2.VideoCapture(int(os.environ.get("WEBCAM_INDEX", "0")))
 
 
+capture_stop = threading.Event()
+capture_thread: threading.Thread | None = None
+capture_state_lock = threading.Lock()
+ws_client_count = 0
+release_timer: threading.Timer | None = None
+RELEASE_DELAY = float(os.environ.get("CAMERA_RELEASE_DELAY", "10"))
+
+
 def capture_loop():
     global latest_frame, latest_frame_at
-    cap = open_capture()
-    while True:
-        if cap is None or not cap.isOpened():
-            print("capture: camera not open, retrying in 2s", flush=True)
-            time.sleep(2)
-            cap = open_capture()
-            continue
-        ok, frame = cap.read()
-        if not ok or frame is None:
+    cap = None
+    try:
+        while not capture_stop.is_set():
+            if cap is None or not cap.isOpened():
+                print("capture: camera not open, retrying in 2s", flush=True)
+                if capture_stop.wait(2):
+                    break
+                cap = open_capture()
+                continue
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                cap.release()
+                cap = None
+                continue
+            if frame.shape[1] > 960:
+                frame = cv2.resize(frame, (960, int(frame.shape[0] * 960 / frame.shape[1])))
+            with capture_lock:
+                latest_frame = frame
+                latest_frame_at = time.time()
+    finally:
+        if cap is not None:
             cap.release()
-            cap = None
-            continue
-        if frame.shape[1] > 960:
-            frame = cv2.resize(frame, (960, int(frame.shape[0] * 960 / frame.shape[1])))
         with capture_lock:
-            latest_frame = frame
-            latest_frame_at = time.time()
+            latest_frame = None
+            latest_frame_at = 0.0
+        print("capture: released", flush=True)
+
+
+def _start_capture_locked():
+    global capture_thread
+    if capture_thread is not None and capture_thread.is_alive():
+        return
+    capture_stop.clear()
+    capture_thread = threading.Thread(target=capture_loop, daemon=True)
+    capture_thread.start()
+
+
+def _stop_capture():
+    global release_timer
+    with capture_state_lock:
+        if release_timer is not None:
+            release_timer.cancel()
+            release_timer = None
+    capture_stop.set()
+    thread = capture_thread
+    if thread is not None and thread.is_alive():
+        thread.join(timeout=3)
+
+
+def client_connected():
+    global ws_client_count, release_timer
+    with capture_state_lock:
+        ws_client_count += 1
+        if release_timer is not None:
+            release_timer.cancel()
+            release_timer = None
+        _start_capture_locked()
+
+
+def _release_if_idle():
+    global release_timer
+    with capture_state_lock:
+        if ws_client_count > 0:
+            return
+        release_timer = None
+    print("capture: no clients for %.0fs, releasing camera" % RELEASE_DELAY, flush=True)
+    _stop_capture()
+
+
+def client_disconnected():
+    global ws_client_count, release_timer
+    with capture_state_lock:
+        ws_client_count = max(0, ws_client_count - 1)
+        if ws_client_count > 0:
+            return
+        if release_timer is not None:
+            release_timer.cancel()
+        release_timer = threading.Timer(RELEASE_DELAY, _release_if_idle)
+        release_timer.daemon = True
+        release_timer.start()
+
+
+def release_capture():
+    _stop_capture()
+
+
+def _handle_signal(signum, frame):
+    # Signal handlers run inside whatever the main thread is doing
+    # (often an asyncio task), where raising SystemExit gets swallowed
+    # by the event loop. Release explicitly, then exit the process.
+    print(f"signal {signum}: releasing camera and shutting down", flush=True)
+    release_capture()
+    os._exit(0)
 
 
 def fps_now() -> float:
@@ -302,6 +388,7 @@ async def ws_handler(ws):
     if not IDENTITY_SECRET:
         can_see = False
     tracker = IoUVoteTracker()
+    client_connected()
     print(f"ws: client connected (identities={'yes' if can_see else 'no'})", flush=True)
     try:
         last_seen_frame = None
@@ -332,6 +419,7 @@ async def ws_handler(ws):
     except Exception:
         pass
     finally:
+        client_disconnected()
         print("ws: client disconnected", flush=True)
 
 
@@ -344,8 +432,10 @@ def gallery_refresh_loop():
 def main():
     load_models()
     refresh_gallery()
+    signal.signal(signal.SIGINT, _handle_signal)
+    signal.signal(signal.SIGTERM, _handle_signal)
+    atexit.register(release_capture)
     threading.Thread(target=gallery_refresh_loop, daemon=True).start()
-    threading.Thread(target=capture_loop, daemon=True).start()
     threading.Thread(
         target=lambda: ThreadingHTTPServer(("127.0.0.1", HTTP_PORT), Handler).serve_forever(),
         daemon=True,
@@ -358,7 +448,10 @@ def main():
         async with serve(ws_handler, "127.0.0.1", WS_PORT, max_size=8 * 1024 * 1024):
             await asyncio.Future()  # serve forever
 
-    asyncio.run(run())
+    try:
+        asyncio.run(run())
+    finally:
+        release_capture()
 
 
 if __name__ == "__main__":

@@ -8,8 +8,10 @@ crossing events are POSTed to Laravel, which stores them as camera_events.
 Raw RTSP is read here (server side) and never sent to the browser.
 """
 
+import atexit
 import base64
 import os
+import signal
 import time
 from collections import deque
 
@@ -94,68 +96,82 @@ def flush_pending(pending):
             break
 
 
+stop_requested = False
+
+
+def _handle_signal(signum, frame):
+    global stop_requested
+    stop_requested = True
+
+
 def main():
     from ultralytics import YOLO
 
+    signal.signal(signal.SIGINT, _handle_signal)
+    signal.signal(signal.SIGTERM, _handle_signal)
     model = YOLO(MODEL_PATH)
     capture = cv2.VideoCapture(RTSP_URL)
-    if not capture.isOpened():
-        raise SystemExit(f"Cannot open RTSP stream: {RTSP_URL.split('@')[-1]}")
+    atexit.register(capture.release)
+    try:
+        if not capture.isOpened():
+            raise SystemExit(f"Cannot open RTSP stream: {RTSP_URL.split('@')[-1]}")
 
-    fallback = CentroidTracker()
-    last_side = {}
-    pending = deque()
-    print(f"camera {CAMERA_ID}: tracking started")
+        fallback = CentroidTracker()
+        last_side = {}
+        pending = deque()
+        print(f"camera {CAMERA_ID}: tracking started")
 
-    while True:
-        ok, frame = capture.read()
-        if not ok:
-            print("stream read failed, retrying in 2s")
-            capture.release()
-            time.sleep(2)
-            capture = cv2.VideoCapture(RTSP_URL)
-            last_side.clear()
-            continue
-
-        height, width = frame.shape[:2]
-        results = model.track(
-            frame, classes=[PERSON_CLASS], conf=CONFIDENCE,
-            tracker="bytetrack.yaml", persist=True, verbose=False,
-        )
-        boxes = results[0].boxes
-        centroids = []
-        track_ids = []
-        if boxes is not None and len(boxes) > 0:
-            xyxy = boxes.xyxy.cpu().numpy()
-            centroids = [((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in xyxy]
-            if boxes.id is not None:
-                track_ids = [int(i) for i in boxes.id.cpu().numpy()]
-        if track_ids and len(track_ids) == len(centroids):
-            ids = track_ids
-        else:
-            assigned = fallback.update(centroids)
-            ids = [assigned[i] for i in range(len(centroids))]
-
-        for tid, point in zip(ids, centroids):
-            side = side_of_line(point, width, height)
-            previous = last_side.get(tid)
-            last_side[tid] = side
-            if previous is None or previous == 0 or side == 0 or (previous > 0) == (side > 0):
+        while not stop_requested:
+            ok, frame = capture.read()
+            if not ok:
+                print("stream read failed, retrying in 2s")
+                capture.release()
+                time.sleep(2)
+                capture = cv2.VideoCapture(RTSP_URL)
+                last_side.clear()
                 continue
-            direction = "IN" if side > 0 else "OUT"
-            ok_jpg, encoded = cv2.imencode(".jpg", frame)
-            payload = {
-                "camera_id": CAMERA_ID,
-                "track_id": str(tid),
-                "direction": direction,
-                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime()),
-                "snapshot_base64": base64.b64encode(encoded.tobytes()).decode() if ok_jpg else None,
-                "metadata": {"source": "gate-vision", "line": list(LINE)},
-            }
-            post_event(payload, pending)
-            print(f"camera {CAMERA_ID}: track {tid} crossed -> {direction}")
 
-        flush_pending(pending)
+            height, width = frame.shape[:2]
+            results = model.track(
+                frame, classes=[PERSON_CLASS], conf=CONFIDENCE,
+                tracker="bytetrack.yaml", persist=True, verbose=False,
+            )
+            boxes = results[0].boxes
+            centroids = []
+            track_ids = []
+            if boxes is not None and len(boxes) > 0:
+                xyxy = boxes.xyxy.cpu().numpy()
+                centroids = [((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) for b in xyxy]
+                if boxes.id is not None:
+                    track_ids = [int(i) for i in boxes.id.cpu().numpy()]
+            if track_ids and len(track_ids) == len(centroids):
+                ids = track_ids
+            else:
+                assigned = fallback.update(centroids)
+                ids = [assigned[i] for i in range(len(centroids))]
+
+            for tid, point in zip(ids, centroids):
+                side = side_of_line(point, width, height)
+                previous = last_side.get(tid)
+                last_side[tid] = side
+                if previous is None or previous == 0 or side == 0 or (previous > 0) == (side > 0):
+                    continue
+                direction = "IN" if side > 0 else "OUT"
+                ok_jpg, encoded = cv2.imencode(".jpg", frame)
+                payload = {
+                    "camera_id": CAMERA_ID,
+                    "track_id": str(tid),
+                    "direction": direction,
+                    "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime()),
+                    "snapshot_base64": base64.b64encode(encoded.tobytes()).decode() if ok_jpg else None,
+                    "metadata": {"source": "gate-vision", "line": list(LINE)},
+                }
+                post_event(payload, pending)
+                print(f"camera {CAMERA_ID}: track {tid} crossed -> {direction}")
+
+            flush_pending(pending)
+    finally:
+        capture.release()
 
 
 if __name__ == "__main__":
