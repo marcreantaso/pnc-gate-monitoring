@@ -10,6 +10,7 @@ enum SecurityEventType: string
     case DeviceTokenIssued = 'device_token.issued';
     case DeviceTokenRevoked = 'device_token.revoked';
     case UserCreated = 'user.created';
+    case UserUpdated = 'user.updated';
     case CredentialCreated = 'credential.created';
     case CredentialToggled = 'credential.toggled';
     case FaceEnrolled = 'face.enrolled';
@@ -17,6 +18,8 @@ enum SecurityEventType: string
     case UserStatusChanged = 'user.status_changed';
     case CredentialRevoked = 'credential.revoked';
     case CredentialReplaced = 'credential.replaced';
+    case CredentialArchived = 'credential.archived';
+    case CredentialDeleted = 'credential.deleted';
     case SettingChanged = 'setting.changed';
     case DataExported = 'data.exported';
     case AccessGranted = 'access.granted';

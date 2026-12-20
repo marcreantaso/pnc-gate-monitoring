@@ -40,7 +40,7 @@ async function submit() {
       </div>
 
       <div class="mb-[24px] text-center">
-        <p class="text-[21px] font-extrabold leading-tight tracking-tight text-[var(--text)] whitespace-nowrap">
+        <p class="text-[21px] font-semibold leading-tight tracking-wide text-[var(--text)] whitespace-nowrap">
           <span class="font-serif italic font-black tracking-normal text-[var(--brand-300)]" style="font-family: 'Times New Roman', Times, serif;">𝑷𝒏𝑪𝑮𝑨</span>
           <span class="mx-1.5 font-normal text-[var(--text-muted)]">-</span>
           <span>PnC Gate Access</span>

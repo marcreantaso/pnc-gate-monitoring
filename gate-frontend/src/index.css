@@ -1,12 +1,9 @@
-@import "@fontsource/nunito-sans/400.css";
-@import "@fontsource/nunito-sans/600.css";
-@import "@fontsource/nunito-sans/700.css";
-@import "@fontsource/nunito-sans/800.css";
 @import "tailwindcss";
 @import "./assets/styles/tokens.css";
 
 @theme {
-  --font-sans: "Nunito Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
 body {
@@ -14,6 +11,7 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  line-height: 1.6;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -27,8 +25,9 @@ input:-webkit-autofill:focus {
 }
 
 .font-mono-tabular {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0.025em;
 }
 
 .tabular-nums {

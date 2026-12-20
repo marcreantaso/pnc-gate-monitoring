@@ -60,15 +60,15 @@ onMounted(async () => {
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
         <p class="text-xs text-[var(--text-muted)]">Inside Campus</p>
-        <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--success)]">{{ monitoring.insideCount }}</p>
+        <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--success)]">{{ monitoring.insideCount }}</p>
       </div>
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
         <p class="text-xs text-[var(--text-muted)]">Entries Today</p>
-        <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ monitoring.entriesToday }}</p>
+        <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ monitoring.entriesToday }}</p>
       </div>
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
         <p class="text-xs text-[var(--text-muted)]">Exits Today</p>
-        <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ monitoring.exitsToday }}</p>
+        <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ monitoring.exitsToday }}</p>
       </div>
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2">
         <p class="text-xs text-[var(--text-muted)]">Gate Status</p>
@@ -159,7 +159,7 @@ onMounted(async () => {
             <td class="px-4 py-3 font-mono-tabular text-xs text-[var(--text)]">{{ row.direction }}</td>
             <td class="px-4 py-3 font-mono-tabular text-xs text-[var(--text-muted)]">{{ row.credentialType }}</td>
             <td class="px-4 py-3 text-right font-mono-tabular text-xs text-[var(--text-muted)]">
-              {{ row.faceScore !== null ? row.faceScore.toFixed(4) : '—' }}
+              {{ row.faceScore !== null ? row.faceScore.toFixed(4) : 'n/a' }}
             </td>
             <td class="px-4 py-3 font-mono-tabular text-xs text-[var(--text-muted)]">{{ row.reason }}</td>
             <td class="px-4 py-3 text-right text-xs font-bold uppercase">
@@ -171,7 +171,7 @@ onMounted(async () => {
         </tbody>
       </table>
       <div class="flex items-center justify-between px-4 py-3 border-t border-[var(--border)] text-xs">
-        <span class="text-[var(--text-muted)]">Page {{ monitoring.page }} of {{ monitoring.lastPage }} · {{ monitoring.total }} logs</span>
+        <span class="font-mono-tabular text-[var(--text-muted)]">Page {{ monitoring.page }} of {{ monitoring.lastPage }} · {{ monitoring.total }} logs</span>
         <span class="flex gap-2">
           <button type="button" :disabled="monitoring.page <= 1 || monitoring.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="monitoring.refresh(currentFilters(), monitoring.page - 1)">Previous</button>
           <button type="button" :disabled="monitoring.page >= monitoring.lastPage || monitoring.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="monitoring.refresh(currentFilters(), monitoring.page + 1)">Next</button>
@@ -192,10 +192,10 @@ onMounted(async () => {
           <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Credential</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.credentialType }}</dd></div>
           <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Decision</dt><dd class="font-bold uppercase text-[var(--text)]">{{ selectedLog.decision }}</dd></div>
           <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Reason</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.reason }}</dd></div>
-          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Face Score</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.faceScore !== null ? selectedLog.faceScore.toFixed(4) : '—' }}</dd></div>
-          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Duration</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.durationMs !== null ? `${selectedLog.durationMs}ms` : '—' }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Face Score</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.faceScore !== null ? selectedLog.faceScore.toFixed(4) : 'n/a' }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Duration</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.durationMs !== null ? `${selectedLog.durationMs}ms` : 'n/a' }}</dd></div>
           <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Override</dt><dd class="text-[var(--text)]">{{ selectedLog.isOverride ? 'Yes' : 'No' }}</dd></div>
-          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Gate Command</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.gateCommandStatus ?? '—' }}</dd></div>
+          <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Gate Command</dt><dd class="font-mono-tabular text-[var(--text)]">{{ selectedLog.gateCommandStatus ?? 'n/a' }}</dd></div>
           <div class="flex justify-between"><dt class="text-[var(--text-muted)]">Time</dt><dd class="font-mono-tabular text-[var(--text)]">{{ formatDateTime(selectedLog.scannedAt) }}</dd></div>
         </dl>
         <div v-if="selectedLog.factors" class="space-y-1">

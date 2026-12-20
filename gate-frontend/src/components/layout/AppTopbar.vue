@@ -7,11 +7,21 @@ import ThemeToggle from '../ui/ThemeToggle.vue';
 import { useAlertsStore } from '../../stores/alerts';
 import { useAuthStore } from '../../stores/auth';
 
+const props = defineProps<{ realtimeStatus?: 'connected' | 'reconnecting' | 'offline' }>();
 const emit = defineEmits<{ 'toggle-sidebar': [] }>();
 
 const auth = useAuthStore();
 const alerts = useAlertsStore();
 const router = useRouter();
+
+const search = ref('');
+const live = computed(() => (props.realtimeStatus ?? 'connected') === 'connected');
+
+function submitSearch() {
+  const q = search.value.trim();
+  if (!q) return;
+  void router.push({ path: '/enrollment', query: { q } });
+}
 
 const profileOpen = ref(false);
 const headerRef = ref<HTMLElement | null>(null);
@@ -55,7 +65,33 @@ async function handleLogout() {
         </div>
       </div>
 
+      <div v-if="live" class="hidden md:flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-[11px] text-[var(--text-muted)]">
+        <span class="relative flex h-2 w-2">
+          <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--brand-500)] opacity-60" />
+          <span class="relative inline-flex h-2 w-2 rounded-full bg-[var(--brand-500)]" />
+        </span>
+        <span class="font-semibold text-[var(--text)]">Connected</span>
+        <span class="text-[var(--border)]">|</span>
+        <span>System Live</span>
+      </div>
+
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <form class="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5" role="search" @submit.prevent="submitSearch">
+          <button type="submit" aria-label="Search" class="text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer">
+            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+          </button>
+          <input
+            v-model="search"
+            type="search"
+            placeholder="Search"
+            aria-label="Search people"
+            class="w-20 sm:w-36 min-w-0 bg-transparent text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            @keydown.esc="search = ''"
+          />
+        </form>
+
         <button
           type="button"
           aria-label="Toggle sidebar"

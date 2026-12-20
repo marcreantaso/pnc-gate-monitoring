@@ -37,7 +37,7 @@ export function useFaceApi(videoRef: Ref<HTMLVideoElement | null>) {
           ready.value = true;
         })
         .catch(() => {
-          error.value = 'Face models unavailable in this browser — liveness checks are disabled, camera capture still works.';
+          error.value = 'Face models unavailable. Liveness checks are off, camera capture still works.';
         });
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Camera or model initialization failed.';

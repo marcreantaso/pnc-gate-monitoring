@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppSidebar from './components/layout/AppSidebar.vue';
 import AppTopbar from './components/layout/AppTopbar.vue';
+import ToastHost from './components/ui/ToastHost.vue';
 import { useRealtime } from './composables/useRealtime';
 import { disableRealtime, enableRealtime } from './services/realtime';
 import { useAlertsStore } from './stores/alerts';
@@ -64,15 +65,7 @@ onMounted(() => {
       ? 'h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden'
       : 'min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]'"
   >
-    <AppTopbar v-if="auth.user" @toggle-sidebar="toggleSidebar" />
-
-    <div
-      v-if="auth.user && (realtimeStatus === 'reconnecting' || realtimeStatus === 'offline')"
-      class="shrink-0 border-b border-[var(--border)] bg-[var(--surface-2)] px-4 py-1.5 text-center text-xs font-semibold text-[var(--warning)]"
-      role="status"
-    >
-      {{ realtimeStatus === 'offline' ? 'Live updates off. Refreshing every 5 seconds.' : 'Reconnecting…' }}
-    </div>
+    <AppTopbar v-if="auth.user" :realtime-status="realtimeStatus" @toggle-sidebar="toggleSidebar" />
 
     <div v-if="auth.user" class="flex flex-1 min-h-0">
       <AppSidebar :collapsed="sidebarCollapsed" :mobile-open="mobileSidebarOpen" />
@@ -94,5 +87,7 @@ onMounted(() => {
     <main v-else class="flex-1">
       <RouterView />
     </main>
+
+    <ToastHost />
   </div>
 </template>

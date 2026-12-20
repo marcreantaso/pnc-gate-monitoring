@@ -38,7 +38,7 @@ onMounted(() => gates.refresh());
 
 <template>
   <div class="space-y-6">
-    <h1 class="text-lg font-extrabold tracking-tight text-[var(--text)]">Gates</h1>
+    <h1 class="text-lg font-semibold tracking-wide text-[var(--text)]">Gates</h1>
     <form class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 flex flex-wrap gap-2 items-center" @submit.prevent="createGate">
       <input v-model="newGateName" aria-label="Gate name" placeholder="Gate name" required class="flex-1 min-w-[160px] rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
       <input v-model="newGateLocation" aria-label="Gate location" placeholder="Location" required class="flex-1 min-w-[160px] rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
