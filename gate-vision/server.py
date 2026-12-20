@@ -402,7 +402,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # client went away; the work (gallery reload etc.) already ran
 
     def _body_json(self):
         length = int(self.headers.get("Content-Length", "0"))
