@@ -65,22 +65,31 @@ async function handleLogout() {
         </div>
       </div>
 
-      <div class="hidden md:flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-[11px] text-[var(--text-muted)]">
+      <div v-if="live" class="hidden md:flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1 text-[11px] text-[var(--text-muted)]">
         <span class="relative flex h-2 w-2">
-          <span v-if="live" class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--brand-500)] opacity-60" />
-          <span :class="['relative inline-flex h-2 w-2 rounded-full', live ? 'bg-[var(--brand-500)]' : 'bg-[var(--warning)]']" />
+          <span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--brand-500)] opacity-60" />
+          <span class="relative inline-flex h-2 w-2 rounded-full bg-[var(--brand-500)]" />
         </span>
-        <span class="font-semibold text-[var(--text)]">{{ live ? 'Connected' : 'Reconnecting' }}</span>
+        <span class="font-semibold text-[var(--text)]">Connected</span>
         <span class="text-[var(--border)]">|</span>
-        <span>{{ live ? 'System Live' : 'Polling every 5s' }}</span>
+        <span>System Live</span>
       </div>
 
       <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <form class="hidden lg:flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5" @submit.prevent="submitSearch">
-          <svg viewBox="0 0 24 24" class="h-4 w-4 text-[var(--text-muted)]" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
-          </svg>
-          <input v-model="search" type="search" placeholder="Search" aria-label="Search people" class="w-36 bg-transparent text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none" />
+        <form class="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5" role="search" @submit.prevent="submitSearch">
+          <button type="submit" aria-label="Search" class="text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer">
+            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+            </svg>
+          </button>
+          <input
+            v-model="search"
+            type="search"
+            placeholder="Search"
+            aria-label="Search people"
+            class="w-20 sm:w-36 min-w-0 bg-transparent text-xs text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            @keydown.esc="search = ''"
+          />
         </form>
 
         <button

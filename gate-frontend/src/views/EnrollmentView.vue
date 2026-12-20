@@ -23,12 +23,26 @@ const addOpen = ref(false);
 const editOpen = ref(false);
 const importOpen = ref(false);
 
-const { filters, chips, selectChip } = usePeopleFilters(
+const { filters, chips, selectChip, applyNow } = usePeopleFilters(
   { ...enrollment.filters, search: String(route.query.q ?? '') },
   async (value) => {
     enrollment.filters = value;
     await enrollment.fetchUsers(1);
   },
+);
+
+watch(
+  () => route.query.q,
+  (q, previous) => {
+    const value = String(q ?? '').trim();
+    if (previous === undefined) {
+      filters.value.search = value;
+      enrollment.filters.search = value;
+      return;
+    }
+    applyNow({ search: value });
+  },
+  { immediate: true },
 );
 
 onMounted(async () => {

@@ -46,7 +46,13 @@ export function usePeopleFilters(initial: PeopleFilters, apply: (filters: People
     { deep: true },
   );
 
+  function applyNow(next?: Partial<PeopleFilters>) {
+    if (next) filters.value = { ...filters.value, ...next };
+    window.clearTimeout(timer);
+    apply({ ...filters.value });
+  }
+
   onUnmounted(() => window.clearTimeout(timer));
 
-  return { filters, chips, selectChip };
+  return { filters, chips, selectChip, applyNow };
 }

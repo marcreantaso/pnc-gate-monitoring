@@ -67,14 +67,6 @@ onMounted(() => {
   >
     <AppTopbar v-if="auth.user" :realtime-status="realtimeStatus" @toggle-sidebar="toggleSidebar" />
 
-    <div
-      v-if="auth.user && (realtimeStatus === 'reconnecting' || realtimeStatus === 'offline')"
-      class="shrink-0 border-b border-[var(--border)] bg-[var(--surface-2)] px-4 py-1.5 text-center text-xs font-semibold text-[var(--warning)]"
-      role="status"
-    >
-      {{ realtimeStatus === 'offline' ? 'Live updates off. Refreshing every 5 seconds.' : 'Reconnecting…' }}
-    </div>
-
     <div v-if="auth.user" class="flex flex-1 min-h-0">
       <AppSidebar :collapsed="sidebarCollapsed" :mobile-open="mobileSidebarOpen" />
 
