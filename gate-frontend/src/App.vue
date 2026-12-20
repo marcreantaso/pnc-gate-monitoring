@@ -77,7 +77,7 @@ onMounted(() => {
         @click="mobileSidebarOpen = false"
       />
 
-      <main class="flex-1 min-w-0 overflow-y-auto">
+      <main class="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
         <div class="max-w-6xl w-full mx-auto p-4 sm:p-6">
           <RouterView />
         </div>

@@ -116,8 +116,8 @@ async function changePage(target: number) {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
-    <div class="lg:col-span-4 xl:col-span-3 lg:h-[calc(100vh-130px)]">
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+    <div class="min-w-0 lg:h-[calc(100vh-130px)]">
       <EnrollmentDirectory
         :users="enrollment.users"
         :loading="enrollment.loading"
@@ -137,7 +137,7 @@ async function changePage(target: number) {
       />
     </div>
 
-    <div class="lg:col-span-8 xl:col-span-9 space-y-4 min-w-0">
+    <div class="min-w-0 space-y-4">
       <p v-if="enrollment.error" class="text-xs font-semibold text-[var(--danger)]">{{ enrollment.error }}</p>
 
       <template v-if="selected">

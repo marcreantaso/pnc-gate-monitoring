@@ -48,26 +48,26 @@ function rangeLabel() {
       </button>
     </div>
 
-    <div class="flex gap-2">
+    <div class="flex items-center gap-2 w-full min-w-0">
       <input
         :value="filters.search"
         type="search"
         placeholder="Search students by name, ID, or department..."
-        class="flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
+        class="flex-1 min-w-0 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)] focus:outline-none"
         @input="emit('update:filters', { ...filters, search: ($event.target as HTMLInputElement).value })"
       />
-      <button type="button" aria-label="Filters" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-[var(--text-muted)] cursor-pointer">
+      <button type="button" aria-label="Filters" class="shrink-0 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-2 text-[var(--text-muted)] cursor-pointer">
         <Filter class="h-4 w-4" />
       </button>
     </div>
 
-    <div class="flex flex-wrap gap-1.5">
+    <div class="flex items-center gap-2 overflow-x-auto no-scrollbar whitespace-nowrap">
       <button
         v-for="chip in chips"
         :key="chip.id"
         type="button"
         :class="[
-          'rounded-full border px-3 py-1 text-[11px] font-semibold cursor-pointer transition-colors',
+          'shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold cursor-pointer transition-colors',
           chip.active
             ? 'border-[var(--brand-500)] bg-[var(--brand-900)] text-[var(--brand-300)]'
             : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)] hover:text-[var(--text)]',
@@ -93,8 +93,8 @@ function rangeLabel() {
         ]"
         @click="emit('select', u.id)"
       >
-        <div class="flex items-center justify-between gap-2">
-          <p class="truncate text-sm font-bold uppercase text-[var(--text)]">{{ u.fullName }}</p>
+        <div class="flex items-start justify-between gap-2 min-w-0">
+          <p class="min-w-0 truncate text-sm font-bold uppercase text-[var(--text)]">{{ u.fullName }}</p>
           <span :class="['shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold', u.status === 'active' ? 'border-[var(--pill-border)] bg-[var(--pill-bg)] text-[var(--pill-text)]' : 'border-[var(--danger)] text-[var(--danger)]']">
             {{ badge(u) }}
           </span>
@@ -109,8 +109,8 @@ function rangeLabel() {
     <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
       <span>{{ rangeLabel() }}</span>
       <span class="flex gap-1">
-        <button type="button" :disabled="page <= 1 || loading" class="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 font-semibold disabled:opacity-40 cursor-pointer" @click="emit('page', page - 1)">Prev</button>
-        <button type="button" :disabled="page >= lastPage || loading" class="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 font-semibold disabled:opacity-40 cursor-pointer" @click="emit('page', page + 1)">Next</button>
+        <button type="button" :disabled="page <= 1 || loading" class="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 font-semibold text-[var(--text)] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer" @click="emit('page', page - 1)">Prev</button>
+        <button type="button" :disabled="page >= lastPage || loading" class="rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-2 py-1 font-semibold text-[var(--text)] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer" @click="emit('page', page + 1)">Next</button>
       </span>
     </div>
   </section>

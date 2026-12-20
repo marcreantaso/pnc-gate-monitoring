@@ -30,6 +30,14 @@ input:-webkit-autofill:focus {
   letter-spacing: 0.025em;
 }
 
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
