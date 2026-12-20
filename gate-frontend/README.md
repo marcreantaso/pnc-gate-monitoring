@@ -7,7 +7,7 @@ Web frontend for the PnC Gate Access system: admin login, gate terminal (barcode
 Backend must be serving at `VITE_API_BASE_URL` (default `http://localhost:8000`), then from this directory:
 
 ```bash
-cp .env.example .env   # sets VITE_API_BASE_URL=http://localhost:8000
+printf 'VITE_API_BASE_URL=http://localhost:8000\n' > .env
 npm install
 npm run dev            # http://localhost:5173 (PORT env var overrides)
 npm run build          # production build
@@ -32,7 +32,7 @@ php artisan queue:work --sleep=1  # required: gate commands + broadcasts (separa
 php artisan schedule:work   # required: hourly snapshots, retention, audit check, nightly backup (or a cron running schedule:run every minute)
 php artisan reverb:start    # required for live updates: WebSocket server (backend REVERB_* + BROADCAST_CONNECTION=reverb; matching VITE_REVERB_APP_KEY/HOST/PORT/SCHEME in gate-frontend/.env, then restart Vite; UI shows "Reconnecting…" while retrying, then "Live updates off…" and polls every 5s when Reverb is stopped)
 # OpenCV face service (required for enrollment/terminal face embeddings + camera recognition; see gate-vision/README.md):
-cd ../gate-vision && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && cp .env.example .env  # set VISION_INTERNAL_SECRET (same value as backend .env), download YuNet+SFace models into models/
+cd ../gate-vision && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && export VISION_INTERNAL_SECRET=<same value as backend .env>  # then download YuNet+SFace models into models/
 python3 main.py             # YOLO_ENABLED=false (default): OpenCV only, nothing YOLO loads
 npm run build               # from gate-frontend/
 ```

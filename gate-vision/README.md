@@ -22,7 +22,7 @@ ambiguous matches are “Unknown”.
 cd gate-vision
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # set VISION_INTERNAL_SECRET to the same value as gate-backend/.env
+export VISION_INTERNAL_SECRET=<same value as gate-backend/.env>
 python3 main.py        # HTTP 127.0.0.1:8766 (/health, /embed), WS 127.0.0.1:8765 (/stream)
 ```
 

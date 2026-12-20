@@ -26,7 +26,7 @@ php artisan reverb:start
 Frontend, from `gate-frontend/` (backend must be serving first):
 
 ```bash
-cp .env.example .env   # VITE_API_BASE_URL=http://localhost:8000
+printf 'VITE_API_BASE_URL=http://localhost:8000\n' > .env
 npm install
 npm run dev            # http://localhost:5173
 ```
