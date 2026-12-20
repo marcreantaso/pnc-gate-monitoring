@@ -7,9 +7,9 @@ let modelsPromise: Promise<void> | null = null;
 async function ensureModelsLoaded(): Promise<void> {
   if (!modelsPromise) {
     modelsPromise = Promise.all([
-      faceapi.nets.tinyFaceDetector.loadFromUri('/models'),
-      faceapi.nets.faceLandmark68TinyNet.loadFromUri('/models'),
-      faceapi.nets.faceRecognitionNet.loadFromUri('/models'),
+      faceapi.nets.tinyFaceDetector.loadFromUri(`${import.meta.env.BASE_URL}models`),
+      faceapi.nets.faceLandmark68TinyNet.loadFromUri(`${import.meta.env.BASE_URL}models`),
+      faceapi.nets.faceRecognitionNet.loadFromUri(`${import.meta.env.BASE_URL}models`),
     ]).then(() => undefined);
   }
   return modelsPromise;

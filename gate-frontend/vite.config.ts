@@ -45,12 +45,24 @@ export class ErrorOverlay {}
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Built app is served under /app by Laravel; dev stays at root.
+  base: command === 'build' ? '/app/' : '/',
   plugins: [vue(), tailwindcss(), disableClientWebSocketPlugin()],
   build: {
     outDir: '../gate-backend/public/app',
     emptyOutDir: true,
     manifest: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          face: ['@vladmandic/face-api'],
+          charts: ['chart.js', 'vue-chartjs'],
+          media: ['hls.js', '@zxing/browser'],
+          realtime: ['laravel-echo', 'pusher-js'],
+        },
+      },
+    },
   },
   server: {
     port: Number(process.env.PORT) || 5173,
@@ -59,4 +71,4 @@ export default defineConfig({
     hmr: hmrDisabled ? false : undefined,
     ws: hmrDisabled ? false : undefined,
   },
-});
+}));
