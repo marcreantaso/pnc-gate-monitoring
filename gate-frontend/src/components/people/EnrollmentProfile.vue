@@ -52,7 +52,7 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
-          <h2 class="truncate text-lg font-extrabold uppercase text-[var(--text)]">{{ person.fullName }}</h2>
+          <h2 class="truncate text-lg font-semibold uppercase tracking-wide text-[var(--text)]">{{ person.fullName }}</h2>
           <span class="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
             {{ person.isInside ? 'INSIDE' : 'OUTSIDE' }}
           </span>

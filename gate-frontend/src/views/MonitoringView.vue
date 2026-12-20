@@ -60,15 +60,15 @@ onMounted(async () => {
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
         <p class="text-xs text-[var(--text-muted)]">Inside Campus</p>
-        <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--success)]">{{ monitoring.insideCount }}</p>
+        <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--success)]">{{ monitoring.insideCount }}</p>
       </div>
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
         <p class="text-xs text-[var(--text-muted)]">Entries Today</p>
-        <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ monitoring.entriesToday }}</p>
+        <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ monitoring.entriesToday }}</p>
       </div>
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
         <p class="text-xs text-[var(--text-muted)]">Exits Today</p>
-        <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ monitoring.exitsToday }}</p>
+        <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ monitoring.exitsToday }}</p>
       </div>
       <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2">
         <p class="text-xs text-[var(--text-muted)]">Gate Status</p>
@@ -171,7 +171,7 @@ onMounted(async () => {
         </tbody>
       </table>
       <div class="flex items-center justify-between px-4 py-3 border-t border-[var(--border)] text-xs">
-        <span class="text-[var(--text-muted)]">Page {{ monitoring.page }} of {{ monitoring.lastPage }} · {{ monitoring.total }} logs</span>
+        <span class="font-mono-tabular text-[var(--text-muted)]">Page {{ monitoring.page }} of {{ monitoring.lastPage }} · {{ monitoring.total }} logs</span>
         <span class="flex gap-2">
           <button type="button" :disabled="monitoring.page <= 1 || monitoring.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="monitoring.refresh(currentFilters(), monitoring.page - 1)">Previous</button>
           <button type="button" :disabled="monitoring.page >= monitoring.lastPage || monitoring.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="monitoring.refresh(currentFilters(), monitoring.page + 1)">Next</button>

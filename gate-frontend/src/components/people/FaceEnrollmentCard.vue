@@ -62,7 +62,7 @@ void loadCameras();
 <template>
   <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
     <div>
-      <h2 class="text-sm font-extrabold tracking-wide text-[var(--text)]">FACE RECOGNITION ENROLLMENT</h2>
+      <h2 class="text-sm font-semibold tracking-wide text-[var(--text)]">FACE RECOGNITION ENROLLMENT</h2>
       <p class="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
         <span class="h-1.5 w-1.5 rounded-full bg-[var(--brand-500)]" /> Live Biometric Enrollment Feed
       </p>

@@ -237,7 +237,7 @@ onUnmounted(() => {
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-lg font-extrabold tracking-tight text-[var(--text)]">Cameras</h1>
+      <h1 class="text-lg font-semibold tracking-wide text-[var(--text)]">Cameras</h1>
       <div class="flex gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1">
         <button
           v-for="n in [1, 4, 9]"

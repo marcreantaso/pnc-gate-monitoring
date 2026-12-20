@@ -53,7 +53,7 @@ async function submit() {
 
 <template>
   <div class="space-y-4">
-    <h1 class="text-lg font-extrabold tracking-tight text-[var(--text)]">Settings</h1>
+    <h1 class="text-lg font-semibold tracking-wide text-[var(--text)]">Settings</h1>
 
     <p v-if="settings.loading" class="text-sm text-[var(--text-muted)]">Loading…</p>
     <p v-else-if="settings.error" class="text-sm font-semibold text-[var(--danger)]">{{ settings.error }}</p>

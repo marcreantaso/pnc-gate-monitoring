@@ -42,7 +42,7 @@ onMounted(() => dashboard.load());
 
 <template>
   <div class="space-y-6">
-    <h1 class="text-lg font-extrabold tracking-tight text-[var(--text)]">Dashboard</h1>
+    <h1 class="text-lg font-semibold tracking-wide text-[var(--text)]">Dashboard</h1>
     <p v-if="dashboard.loading" class="text-sm text-[var(--text-muted)]">Loading…</p>
     <p v-else-if="dashboard.error" class="text-sm font-semibold text-[var(--danger)]">{{ dashboard.error }}</p>
 
@@ -50,32 +50,32 @@ onMounted(() => dashboard.load());
       <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Inside Campus</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--success)]">{{ dashboard.summary.insideCount }}</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--success)]">{{ dashboard.summary.insideCount }}</p>
         </div>
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Entries Today</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ dashboard.summary.entriesToday }}</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ dashboard.summary.entriesToday }}</p>
         </div>
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Exits Today</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ dashboard.summary.exitsToday }}</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ dashboard.summary.exitsToday }}</p>
         </div>
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Failed Today</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--danger)]">{{ dashboard.summary.failedToday }}</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--danger)]">{{ dashboard.summary.failedToday }}</p>
         </div>
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Active Gates</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--text)]">{{ dashboard.summary.activeGates }}/{{ dashboard.summary.totalGates }}</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ dashboard.summary.activeGates }}/{{ dashboard.summary.totalGates }}</p>
         </div>
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Camera Availability</p>
-          <p :class="['mt-2 font-extrabold tabular-nums text-[var(--text)]', dashboard.summary.cameraAvailability.total === 0 ? 'text-2xl' : 'text-3xl']">{{ dashboard.summary.cameraAvailability.total === 0 ? 'No cameras' : `${dashboard.summary.cameraAvailability.percent}%` }}</p>
+          <p :class="['mt-2 font-semibold font-mono-tabular text-[var(--text)]', dashboard.summary.cameraAvailability.total === 0 ? 'text-2xl' : 'text-3xl']">{{ dashboard.summary.cameraAvailability.total === 0 ? 'No cameras' : `${dashboard.summary.cameraAvailability.percent}%` }}</p>
           <p class="text-xs text-[var(--text-muted)]">{{ dashboard.summary.cameraAvailability.total === 0 ? 'No cameras configured' : `${dashboard.summary.cameraAvailability.online}/${dashboard.summary.cameraAvailability.total} online` }}</p>
         </div>
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Open Alerts</p>
-          <p class="mt-2 text-3xl font-extrabold tabular-nums text-[var(--warning)]">{{ dashboard.summary.openAlerts }}</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--warning)]">{{ dashboard.summary.openAlerts }}</p>
         </div>
       </section>
 
