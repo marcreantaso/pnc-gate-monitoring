@@ -45,7 +45,9 @@ export class ErrorOverlay {}
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Built app is served under /app by Laravel; dev stays at root.
+  base: command === 'build' ? '/app/' : '/',
   plugins: [vue(), tailwindcss(), disableClientWebSocketPlugin()],
   build: {
     outDir: '../gate-backend/public/app',
@@ -69,4 +71,4 @@ export default defineConfig({
     hmr: hmrDisabled ? false : undefined,
     ws: hmrDisabled ? false : undefined,
   },
-});
+}));

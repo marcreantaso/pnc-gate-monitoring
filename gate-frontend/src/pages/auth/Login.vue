@@ -12,6 +12,7 @@ import { useAuthStore } from '../../stores/auth';
 const auth = useAuthStore();
 const router = useRouter();
 const { resolvedTheme } = useTheme();
+const base = import.meta.env.BASE_URL;
 
 const idNumber = ref('');
 const password = ref('');
@@ -31,15 +32,15 @@ async function submit() {
     </template>
 
     <form class="flex flex-col" @submit.prevent="submit">
-      <div class="mb-[28px] rounded-lg bg-[var(--logo-surface)] px-2 py-1.5">
+      <div class="mb-5 rounded-lg bg-[var(--logo-surface)] px-2 py-1.5">
         <img
-          :src="resolvedTheme === 'light' ? '/images/uc-logo-light.png' : '/images/uc-logo.png'"
+          :src="`${base}${resolvedTheme === 'light' ? 'images/uc-logo-light.png' : 'images/uc-logo.png'}`"
           alt="University of Cabuyao"
           class="w-full h-auto object-contain"
         />
       </div>
 
-      <div class="mb-[24px] text-center">
+      <div class="mb-4 text-center">
         <p class="text-[21px] font-semibold leading-tight tracking-wide text-[var(--text)] whitespace-nowrap">
           <span class="font-serif italic font-black tracking-normal text-[var(--brand-300)]" style="font-family: 'Times New Roman', Times, serif;">𝑷𝒏𝑪𝑮𝑨</span>
           <span class="mx-1.5 font-normal text-[var(--text-muted)]">-</span>
@@ -50,7 +51,7 @@ async function submit() {
         </p>
       </div>
 
-      <div class="mb-[56px] flex h-[58px] w-full items-center justify-center rounded-full border border-[var(--pill-border)] bg-[var(--pill-bg)] text-[18px] font-semibold uppercase text-[var(--pill-text)]">
+      <div class="mb-8 flex h-[58px] w-full items-center justify-center rounded-full border border-[var(--pill-border)] bg-[var(--pill-bg)] text-[18px] font-semibold uppercase text-[var(--pill-text)]">
         ADMIN LOGIN
       </div>
 
