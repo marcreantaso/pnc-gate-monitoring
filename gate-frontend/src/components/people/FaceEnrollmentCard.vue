@@ -70,7 +70,7 @@ void loadCameras();
 
     <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
       <div class="space-y-2">
-        <div class="relative aspect-video overflow-hidden rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--bg)]">
+        <div class="relative aspect-video max-h-[280px] min-h-[180px] overflow-hidden rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--bg)]">
           <img v-if="frameSrc" :src="frameSrc" alt="Camera feed" class="h-full w-full object-cover" />
           <FaceLabelOverlay :detections="detections" :frame-width="frameWidth" :frame-height="frameHeight" />
           <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -95,8 +95,8 @@ void loadCameras();
 
         <div class="grid grid-cols-3 gap-2">
           <div v-for="(label, i) in poseLabels" :key="label" class="relative overflow-hidden rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)]">
-            <img v-if="poses[i]" :src="poses[i]" :alt="`${label} pose`" class="h-16 w-full object-cover" />
-            <div v-else class="flex h-16 items-center justify-center text-[10px] text-[var(--text-muted)]">–</div>
+            <img v-if="poses[i]" :src="poses[i]" :alt="`${label} pose`" class="h-14 w-full object-cover" />
+            <div v-else class="flex h-14 items-center justify-center text-[10px] text-[var(--text-muted)]">–</div>
             <span class="absolute bottom-0 inset-x-0 bg-black/60 py-0.5 text-center text-[9px] font-semibold text-white">{{ label }}</span>
             <span v-if="poses[i]" class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--brand-500)] text-[9px] font-bold text-[var(--on-brand)]">✓</span>
           </div>
@@ -138,7 +138,7 @@ void loadCameras();
           </ul>
         </div>
 
-        <label class="flex items-center justify-between gap-2 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[10px] text-[var(--text)] cursor-pointer">
+        <label class="flex items-center justify-between gap-3 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[10px] text-[var(--text)] cursor-pointer">
           <span>Biometric Consent &amp; Data Privacy Agreement Signed</span>
           <span class="relative inline-flex h-4 w-8 shrink-0 items-center rounded-full transition-colors" :class="consentChecked ? 'bg-[var(--brand-500)]' : 'bg-[var(--border)]'">
             <input v-model="consentChecked" type="checkbox" class="peer sr-only" />

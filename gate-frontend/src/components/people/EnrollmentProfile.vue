@@ -48,7 +48,7 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
 </script>
 
 <template>
-  <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4 min-w-0">
+  <section class="w-full min-w-0 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
@@ -80,7 +80,7 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
       </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[var(--border)] pt-4 min-w-0">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[var(--border)] pt-4 min-w-0 items-center">
       <div class="space-y-2 min-w-0">
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Credentials &amp; Tokens</h3>
@@ -105,8 +105,8 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
 
       <div class="space-y-2 min-w-0">
         <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Assign Barcode</h3>
-        <form class="flex gap-1.5" @submit.prevent="assign">
-          <select v-model="credType" class="shrink-0 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2 py-2 text-xs text-[var(--text)]">
+        <form class="flex items-center gap-1.5" @submit.prevent="assign">
+          <select v-model="credType" class="h-10 shrink-0 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2 text-xs text-[var(--text)]">
             <option value="BARCODE">Barcode</option>
             <option value="RFID">RFID</option>
             <option value="QR">QR</option>
@@ -115,9 +115,9 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
             v-model="credValue"
             :placeholder="credType === 'QR' ? 'QR (generated)' : 'Scan or enter barcode...'"
             :required="credType !== 'QR'"
-            class="min-w-0 flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-2 text-xs font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]"
+            class="h-10 min-w-0 flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]"
           />
-          <button type="submit" class="shrink-0 rounded-lg bg-[var(--brand-500)] px-3 py-2 text-xs font-bold text-[var(--on-brand)] cursor-pointer">Assign</button>
+          <button type="submit" class="h-10 shrink-0 rounded-lg bg-[var(--brand-500)] px-3 text-xs font-bold text-[var(--on-brand)] cursor-pointer">Assign</button>
         </form>
       </div>
     </div>
