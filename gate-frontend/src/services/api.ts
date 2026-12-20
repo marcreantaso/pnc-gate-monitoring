@@ -259,6 +259,20 @@ export const gateApi = {
     return data.data;
   },
 
+  async archiveCredential(userId: number, credentialId: number): Promise<PersonRecord> {
+    const { data } = await http.patch<{ data: PersonRecord }>(
+      `/api/users/${userId}/credentials/${credentialId}/archive`
+    );
+    return data.data;
+  },
+
+  async deleteCredential(userId: number, credentialId: number): Promise<PersonRecord> {
+    const { data } = await http.delete<{ data: PersonRecord }>(
+      `/api/users/${userId}/credentials/${credentialId}`
+    );
+    return data.data;
+  },
+
   async revokeCredential(userId: number, credentialId: number): Promise<PersonRecord> {
     const { data } = await http.patch<{ data: PersonRecord }>(
       `/api/users/${userId}/credentials/${credentialId}/revoke`

@@ -42,6 +42,7 @@ class GateTerminalController extends Controller
                     ->where('type', $type)
                     ->where('value', $request->string('credential_value'))
                     ->where('active', true)
+                    ->whereNull('archived_at')
                     ->first();
 
                 if ($credential && $type === CredentialType::Qr && $qr->isSigned($credential->value)

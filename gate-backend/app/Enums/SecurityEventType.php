@@ -18,6 +18,8 @@ enum SecurityEventType: string
     case UserStatusChanged = 'user.status_changed';
     case CredentialRevoked = 'credential.revoked';
     case CredentialReplaced = 'credential.replaced';
+    case CredentialArchived = 'credential.archived';
+    case CredentialDeleted = 'credential.deleted';
     case SettingChanged = 'setting.changed';
     case DataExported = 'data.exported';
     case AccessGranted = 'access.granted';

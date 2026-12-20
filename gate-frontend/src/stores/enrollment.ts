@@ -128,6 +128,38 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     }
   }
 
+  const credentialBusyId = ref<number | null>(null);
+
+  async function archiveCredential(userId: number, credentialId: number): Promise<PersonRecord | null> {
+    credentialBusyId.value = credentialId;
+    error.value = '';
+    try {
+      const updated = await gateApi.archiveCredential(userId, credentialId);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+      return updated;
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to archive token.');
+      return null;
+    } finally {
+      credentialBusyId.value = null;
+    }
+  }
+
+  async function deleteCredential(userId: number, credentialId: number): Promise<PersonRecord | null> {
+    credentialBusyId.value = credentialId;
+    error.value = '';
+    try {
+      const updated = await gateApi.deleteCredential(userId, credentialId);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+      return updated;
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to delete token.');
+      return null;
+    } finally {
+      credentialBusyId.value = null;
+    }
+  }
+
   async function revokeCredential(userId: number, credentialId: number) {
     error.value = '';
     try {
@@ -159,6 +191,9 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
 
   return {
     filters,
+    credentialBusyId,
+    archiveCredential,
+    deleteCredential,
     perPage,
     updateUser, users, history, loading, page, lastPage, total, busy, error, fetchUsers, createUser, issueCredential, toggleCredential, enrollFace, toggleStatus, revokeCredential, replaceCredential, loadHistory };
 });

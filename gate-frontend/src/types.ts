@@ -11,6 +11,7 @@ export interface CredentialRecord {
   active: boolean;
   revokedAt: string | null;
   replacedById: number | null;
+  archivedAt: string | null;
 }
 
 export interface StudentImportReport {

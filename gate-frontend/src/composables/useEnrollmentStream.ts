@@ -33,9 +33,9 @@ export function useEnrollmentStream() {
     return [
       { label: 'Service connected', ok: streaming.value ? true : null, detail: streaming.value ? 'connected' : streamError.value || 'not started' },
       { label: 'Face detected', ok: detections.value.length ? true : framesReceived.value ? false : null, detail: detections.value.length ? `${detections.value.length} face(s)` : 'no face in frame' },
-      { label: 'Lighting good', ok: q?.brightness !== undefined ? q.brightness >= 40 : null, detail: q?.brightness !== undefined ? `${q.brightness} (need ≥40)` : '—' },
-      { label: 'Distance optimal', ok: q ? q.width >= 80 : null, detail: q ? `${q.width}px (need ≥80px)` : '—' },
-      { label: 'Sharpness high', ok: q ? q.sharpness >= 30 : null, detail: q ? `${q.sharpness} (need ≥30)` : '—' },
+      { label: 'Lighting good', ok: q?.brightness !== undefined ? q.brightness >= 40 : null, detail: q?.brightness !== undefined ? `${q.brightness} (need ≥40)` : '' },
+      { label: 'Distance optimal', ok: q ? q.width >= 80 : null, detail: q ? `${q.width}px (need ≥80px)` : '' },
+      { label: 'Sharpness high', ok: q ? q.sharpness >= 30 : null, detail: q ? `${q.sharpness} (need ≥30)` : '' },
     ];
   });
 

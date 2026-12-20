@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppSidebar from './components/layout/AppSidebar.vue';
 import AppTopbar from './components/layout/AppTopbar.vue';
+import ToastHost from './components/ui/ToastHost.vue';
 import { useRealtime } from './composables/useRealtime';
 import { disableRealtime, enableRealtime } from './services/realtime';
 import { useAlertsStore } from './stores/alerts';
@@ -94,5 +95,7 @@ onMounted(() => {
     <main v-else class="flex-1">
       <RouterView />
     </main>
+
+    <ToastHost />
   </div>
 </template>

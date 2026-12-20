@@ -74,7 +74,7 @@ async function startRecognition() {
   try {
     const session = await gateApi.getRecognitionToken();
     if (session.galleryCount === 0) {
-      recogMessage.value = 'Gallery empty — no enrolled faces yet. Faces will show as Unknown.';
+      recogMessage.value = 'No enrolled faces yet. Faces show as Unknown.';
     }
     const ws = new WebSocket(`${session.wsUrl}?token=${encodeURIComponent(session.token)}`);
     recogSocket = ws;
@@ -268,7 +268,7 @@ onUnmounted(() => {
 
     <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-sm font-bold text-[var(--brand-300)]">Face Recognition <span class="font-normal text-[var(--text-muted)]">(informational only — never opens a gate)</span></h2>
+        <h2 class="text-sm font-bold text-[var(--brand-300)]">Face Recognition <span class="font-normal text-[var(--text-muted)]">(never opens a gate)</span></h2>
         <button
           type="button"
           class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50"
@@ -312,7 +312,7 @@ onUnmounted(() => {
           <option :value="270">Rotation 270°</option>
         </select>
       </div>
-      <input v-if="sourceType === 'stream'" v-model="rtspUrl" type="password" :placeholder="editingId ? 'Stream URL (leave blank to keep)' : 'Stream URL — rtsp:// or http:// private LAN address'" autocomplete="off" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
+      <input v-if="sourceType === 'stream'" v-model="rtspUrl" type="password" :placeholder="editingId ? 'Stream URL (leave blank to keep)' : 'Stream URL (rtsp:// or http:// private LAN)'" autocomplete="off" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
       <label class="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer">
         <input v-model="mirror" type="checkbox" class="accent-[var(--brand-500)]" /> Mirror frame
       </label>
@@ -322,7 +322,7 @@ onUnmounted(() => {
         </button>
         <div v-if="testResult" class="space-y-2">
           <p :class="['text-xs font-semibold', testResult.ok ? 'text-[var(--success)]' : 'text-[var(--danger)]']">
-            {{ testResult.ok ? `Connected — ${testResult.width}×${testResult.height} @ ${testResult.fps ?? '?'} fps` : `Failed — ${testResult.reason}` }}
+            {{ testResult.ok ? `Connected: ${testResult.width}×${testResult.height} @ ${testResult.fps ?? '?'} fps` : `Failed: ${testResult.reason}` }}
           </p>
           <img v-if="testResult.previewFrame" :src="`data:image/jpeg;base64,${testResult.previewFrame}`" alt="Test preview" class="w-full rounded-[var(--radius-input)] border border-[var(--border)]" />
         </div>

@@ -121,6 +121,32 @@ class EnrollmentController extends Controller
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
     }
 
+    public function archiveCredential(User $user, Credential $credential, SecurityLogService $audit): JsonResponse
+    {
+        $this->authorize('update', $credential);
+        abort_if($credential->user_id !== $user->id, 404);
+        $credential->update(['archived_at' => $credential->archived_at === null ? now() : null]);
+        $audit->record(SecurityEventType::CredentialArchived, request()->user(), $credential, [
+            'user_id' => $user->id,
+            'archived' => $credential->archived_at !== null,
+        ], request());
+
+        return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
+    }
+
+    public function destroyCredential(User $user, Credential $credential, SecurityLogService $audit): JsonResponse
+    {
+        $this->authorize('delete', $credential);
+        abort_if($credential->user_id !== $user->id, 404);
+        $audit->record(SecurityEventType::CredentialDeleted, request()->user(), $credential, [
+            'user_id' => $user->id,
+            'type' => $credential->type->value,
+        ], request());
+        $credential->delete();
+
+        return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
+    }
+
     public function toggleStatus(User $user, SecurityLogService $audit): JsonResponse
     {
         $this->authorize('update', $user);

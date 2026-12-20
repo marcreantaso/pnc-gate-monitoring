@@ -1,43 +1,47 @@
 <script setup lang="ts">
-import { Check, Copy } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import BaseModal from '../ui/BaseModal.vue';
+import CredentialTokenRow from './CredentialTokenRow.vue';
 import type { CredentialRecord, CredentialType, PersonRecord } from '../../types';
 
-const props = defineProps<{ person: PersonRecord }>();
+const props = defineProps<{ person: PersonRecord; credentialBusyId: number | null }>();
 
 const emit = defineEmits<{
   assign: [type: CredentialType, value: string];
   toggle: [credentialId: number];
   replace: [credential: CredentialRecord];
   revoke: [credentialId: number];
+  archive: [credential: CredentialRecord];
+  delete: [credential: CredentialRecord];
   'toggle-status': [];
   edit: [];
 }>();
 
 const credType = ref<CredentialType>('BARCODE');
 const credValue = ref('');
-const copiedId = ref<number | null>(null);
+const showArchived = ref(false);
+const deleteTarget = ref<CredentialRecord | null>(null);
 
-function short(value: string): string {
-  return value.length > 18 ? `${value.slice(0, 8)}…${value.slice(-5)}` : value;
-}
-
-async function copy(credential: CredentialRecord) {
-  try {
-    await navigator.clipboard.writeText(credential.value);
-    copiedId.value = credential.id;
-    window.setTimeout(() => {
-      if (copiedId.value === credential.id) copiedId.value = null;
-    }, 1500);
-  } catch {
-    copiedId.value = null;
-  }
-}
+const visibleCredentials = computed(() =>
+  props.person.credentials.filter((c) => showArchived.value || !c.archivedAt),
+);
+const archivedCount = computed(() => props.person.credentials.filter((c) => c.archivedAt).length);
+const deleting = computed(() => deleteTarget.value !== null && props.credentialBusyId === deleteTarget.value.id);
 
 function assign() {
   if (credType.value !== 'QR' && !credValue.value.trim()) return;
   emit('assign', credType.value, credValue.value.trim());
   credValue.value = '';
+}
+
+function requestDelete(credential: CredentialRecord) {
+  deleteTarget.value = credential;
+}
+
+function confirmDelete() {
+  if (!deleteTarget.value) return;
+  emit('delete', deleteTarget.value);
+  deleteTarget.value = null;
 }
 
 const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person.faceProfile.samplesCount > 0);
@@ -78,27 +82,25 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[var(--border)] pt-4 min-w-0">
       <div class="space-y-2 min-w-0">
-        <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Credentials &amp; Tokens</h3>
-        <p v-if="!person.credentials.length" class="text-xs text-[var(--text-muted)]">No credentials yet.</p>
-        <div
-          v-for="c in person.credentials"
-          :key="c.id"
-          class="flex min-w-0 items-center gap-2 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5 text-xs"
-        >
-          <span class="shrink-0 rounded bg-[var(--brand-900)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--brand-300)]">{{ c.type }}</span>
-          <span class="min-w-0 flex-1 truncate font-mono-tabular text-[var(--text-muted)]" :title="c.value">{{ short(c.value) }}</span>
-          <span v-if="c.revokedAt" class="shrink-0 font-bold text-[var(--danger)]">Revoked</span>
-          <span v-else-if="!c.active" class="shrink-0 font-bold text-[var(--warning)]">Off</span>
-          <button type="button" :aria-label="`Copy ${c.type} credential`" class="shrink-0 text-[var(--text-muted)] hover:text-[var(--brand-300)] cursor-pointer" @click="copy(c)">
-            <Check v-if="copiedId === c.id" class="h-3.5 w-3.5 text-[var(--success)]" />
-            <Copy v-else class="h-3.5 w-3.5" />
-          </button>
-          <template v-if="!c.revokedAt">
-            <button type="button" class="shrink-0 font-bold text-[var(--warning)] cursor-pointer" @click="emit('toggle', c.id)">{{ c.active ? 'Disable' : 'Enable' }}</button>
-            <button type="button" class="shrink-0 font-bold text-[var(--brand-300)] cursor-pointer" @click="emit('replace', c)">Replace</button>
-            <button type="button" class="shrink-0 font-bold text-[var(--danger)] cursor-pointer" @click="emit('revoke', c.id)">Revoke</button>
-          </template>
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Credentials &amp; Tokens</h3>
+          <label v-if="archivedCount" class="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer">
+            <input v-model="showArchived" type="checkbox" class="accent-[var(--brand-500)]" />
+            Show Archived ({{ archivedCount }})
+          </label>
         </div>
+        <p v-if="!visibleCredentials.length" class="text-xs text-[var(--text-muted)]">No credentials yet.</p>
+        <CredentialTokenRow
+          v-for="c in visibleCredentials"
+          :key="c.id"
+          :credential="c"
+          :busy="credentialBusyId === c.id"
+          @toggle="emit('toggle', $event)"
+          @replace="emit('replace', $event)"
+          @revoke="emit('revoke', $event)"
+          @archive="emit('archive', $event)"
+          @delete="requestDelete"
+        />
       </div>
 
       <div class="space-y-2 min-w-0">
@@ -119,5 +121,22 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
         </form>
       </div>
     </div>
+
+    <BaseModal :open="deleteTarget !== null" title="Delete Token" @close="deleteTarget = null">
+      <div class="space-y-4">
+        <p class="text-xs text-[var(--text)]">
+          This permanently deletes <span class="font-mono-tabular">{{ deleteTarget ? `${deleteTarget.type} ${deleteTarget.value.slice(0, 10)}…` : '' }}</span>.
+          It cannot be undone and the token will never grant access again.
+        </p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2 text-xs font-semibold text-[var(--text)] cursor-pointer" @click="deleteTarget = null">
+            Cancel
+          </button>
+          <button type="button" :disabled="deleting" class="rounded-lg bg-[var(--danger)] px-4 py-2 text-xs font-bold text-white disabled:opacity-50 cursor-pointer" @click="confirmDelete">
+            {{ deleting ? 'Deleting…' : 'Delete Token' }}
+          </button>
+        </div>
+      </div>
+    </BaseModal>
   </section>
 </template>

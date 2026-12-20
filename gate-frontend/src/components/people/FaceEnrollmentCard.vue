@@ -89,7 +89,7 @@ void loadCameras();
             {{ frameHeight }}p • {{ streamFps }} FPS • Camera {{ streaming ? 'Live' : 'Off' }}
           </p>
           <div v-if="!frameSrc" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">
-            No stream — pick a source and Start Camera
+            No stream. Start the camera.
           </div>
         </div>
 

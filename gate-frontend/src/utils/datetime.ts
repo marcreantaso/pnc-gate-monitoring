@@ -10,7 +10,7 @@ const formatter = new Intl.DateTimeFormat('en-PH', {
 });
 
 export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return '—';
+  if (!value) return 'n/a';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : formatter.format(date);
 }

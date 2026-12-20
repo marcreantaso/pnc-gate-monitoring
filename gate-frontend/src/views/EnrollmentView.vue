@@ -7,12 +7,14 @@ import EnrollmentProfile from '../components/people/EnrollmentProfile.vue';
 import FaceEnrollmentCard from '../components/people/FaceEnrollmentCard.vue';
 import ImportCsvModal from '../components/people/ImportCsvModal.vue';
 import { usePeopleFilters } from '../composables/usePeopleFilters';
+import { useToast } from '../composables/useToast';
 import { useEnrollmentStore } from '../stores/enrollment';
 import type { CredentialRecord, CredentialType } from '../types';
 import { formatDateTime } from '../utils/datetime';
 
 const enrollment = useEnrollmentStore();
 const route = useRoute();
+const { push: pushToast } = useToast();
 
 const selectedId = ref(0);
 const selected = computed(() => enrollment.users.find((u) => u.id === selectedId.value) ?? enrollment.users[0] ?? null);
@@ -57,6 +59,21 @@ async function assignCredential(type: CredentialType, value: string) {
 
 async function replaceCredential(credential: CredentialRecord) {
   if (selected.value) await enrollment.replaceCredential(selected.value.id, credential.id, credential.type === 'QR' ? '' : credential.value);
+}
+
+async function archiveCredential(credential: CredentialRecord) {
+  if (!selected.value) return;
+  const updated = await enrollment.archiveCredential(selected.value.id, credential.id);
+  pushToast(
+    updated ? (credential.archivedAt ? 'Token restored' : 'Token archived') : enrollment.error,
+    updated ? 'success' : 'error',
+  );
+}
+
+async function deleteCredential(credential: CredentialRecord) {
+  if (!selected.value) return;
+  const updated = await enrollment.deleteCredential(selected.value.id, credential.id);
+  pushToast(updated ? 'Token deleted' : enrollment.error, updated ? 'success' : 'error');
 }
 
 async function toggleCredential(credentialId: number) {
@@ -112,10 +129,13 @@ async function changePage(target: number) {
       <template v-if="selected">
         <EnrollmentProfile
           :person="selected"
+          :credential-busy-id="enrollment.credentialBusyId"
           @assign="assignCredential"
           @toggle="toggleCredential"
           @replace="replaceCredential"
           @revoke="revokeCredential"
+          @archive="archiveCredential"
+          @delete="deleteCredential"
           @toggle-status="toggleStatus"
           @edit="editOpen = true"
         />
