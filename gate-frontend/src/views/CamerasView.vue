@@ -76,7 +76,7 @@ async function startRecognition() {
     if (session.galleryCount === 0) {
       recogMessage.value = 'No enrolled faces yet. Faces show as Unknown.';
     }
-    const ws = new WebSocket(`${session.wsUrl}?token=${encodeURIComponent(session.token)}`);
+    const ws = new WebSocket(`${session.wsUrl}&token=${encodeURIComponent(session.token)}`);
     recogSocket = ws;
     recogActive.value = true;
     ws.onmessage = (event) => {
