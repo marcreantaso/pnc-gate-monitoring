@@ -31,6 +31,13 @@ npm install
 npm run dev            # http://localhost:5173
 ```
 
+Single process (built app served by Laravel at http://localhost:8000):
+
+```bash
+cd gate-frontend && npm run build   # output goes to gate-backend/public/app
+cd ../gate-backend && php artisan serve
+```
+
 Vision service: see `gate-vision/README.md` (OpenCV only by default;
 `YOLO_ENABLED=false`).
 

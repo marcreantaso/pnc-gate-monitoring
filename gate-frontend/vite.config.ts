@@ -47,6 +47,11 @@ export class ErrorOverlay {}
 
 export default defineConfig({
   plugins: [vue(), tailwindcss(), disableClientWebSocketPlugin()],
+  build: {
+    outDir: '../gate-backend/public/app',
+    emptyOutDir: true,
+    manifest: true,
+  },
   server: {
     port: Number(process.env.PORT) || 5173,
     strictPort: true,
