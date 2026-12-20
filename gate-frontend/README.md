@@ -14,7 +14,7 @@ npm run build          # production build
 npm run lint           # tsc --noEmit
 ```
 
-Open **http://localhost:5173** in the browser — that is the website. `localhost:8000` is the Laravel API only (no website UI there). Running `npm run dev` from the repository root serves the same frontend on port 5173.
+Open **http://localhost:5173** in the browser — that is the website. `localhost:8000` is the Laravel API only (no website UI there). Always run frontend commands from this `gate-frontend/` directory — there is no root workspace; `npm ci` must run here, where `package-lock.json` lives.
 
 If the page is blank/white: stop both dev servers, restart them as above, and hard-refresh the browser (Ctrl+Shift+R). A long-running dev server with a stale tab can show a blank page after dependencies change; check the browser Console/Network tabs and the Vite terminal for errors if it persists.
 

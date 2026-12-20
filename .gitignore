@@ -7,7 +7,6 @@ coverage/
 *.log
 .env*
 !.env.example
-/package-lock.json
 test-results/
 .mysql-run/
 *.sqlite
