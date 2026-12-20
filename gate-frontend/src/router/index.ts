@@ -1,15 +1,17 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import Login from '../pages/auth/Login.vue';
 import { useAuthStore } from '../stores/auth';
-import EnrollmentView from '../views/EnrollmentView.vue';
-import GateTerminalView from '../views/GateTerminalView.vue';
-import MonitoringView from '../views/MonitoringView.vue';
-import AlertsView from '../views/AlertsView.vue';
-import CamerasView from '../views/CamerasView.vue';
-import DashboardView from '../views/DashboardView.vue';
-import GatesView from '../views/GatesView.vue';
-import ReportsView from '../views/ReportsView.vue';
-import SettingsView from '../views/SettingsView.vue';
+// Feature views are lazy so heavy deps (face-api, zxing, hls, chart.js)
+// load only when their page is visited.
+const EnrollmentView = () => import('../views/EnrollmentView.vue');
+const GateTerminalView = () => import('../views/GateTerminalView.vue');
+const MonitoringView = () => import('../views/MonitoringView.vue');
+const AlertsView = () => import('../views/AlertsView.vue');
+const CamerasView = () => import('../views/CamerasView.vue');
+const DashboardView = () => import('../views/DashboardView.vue');
+const GatesView = () => import('../views/GatesView.vue');
+const ReportsView = () => import('../views/ReportsView.vue');
+const SettingsView = () => import('../views/SettingsView.vue');
 
 const router = createRouter({
   history: createWebHistory(),

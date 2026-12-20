@@ -51,6 +51,16 @@ export default defineConfig({
     outDir: '../gate-backend/public/app',
     emptyOutDir: true,
     manifest: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          face: ['@vladmandic/face-api'],
+          charts: ['chart.js', 'vue-chartjs'],
+          media: ['hls.js', '@zxing/browser'],
+          realtime: ['laravel-echo', 'pusher-js'],
+        },
+      },
+    },
   },
   server: {
     port: Number(process.env.PORT) || 5173,
