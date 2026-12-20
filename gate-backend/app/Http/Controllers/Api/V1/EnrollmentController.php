@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\EnrollFaceRequest;
 use App\Http\Requests\StoreCredentialRequest;
 use App\Http\Requests\StoreUserRequest;
+use App\Http\Requests\UpdateUserRequest;
 use App\Http\Resources\UserResource;
 use App\Models\Credential;
 use App\Models\FaceProfile;
@@ -28,7 +29,22 @@ class EnrollmentController extends Controller
     {
         $this->authorize('viewAny', User::class);
         $perPage = min(max((int) request()->query('per_page', 25), 1), 100);
-        $users = User::with(['credentials', 'faceProfile', 'presence'])->latest('id')->paginate($perPage);
+        $search = trim((string) request()->query('search', ''));
+        $users = User::with(['credentials', 'faceProfile', 'presence'])
+            ->when($search !== '', function ($query) use ($search) {
+                $term = '%'.$search.'%';
+                $query->where(fn ($q) => $q
+                    ->where('full_name', 'like', $term)
+                    ->orWhere('display_id', 'like', $term)
+                    ->orWhere('department', 'like', $term));
+            })
+            ->when(request()->filled('department'), fn ($query) => $query->where('department', request()->query('department')))
+            ->when(request()->filled('program'), fn ($query) => $query->where('program', request()->query('program')))
+            ->when(request()->filled('year_level'), fn ($query) => $query->where('year_level', request()->query('year_level')))
+            ->when(request()->filled('status'), fn ($query) => $query->where('status', request()->query('status')))
+            ->latest('id')
+            ->paginate($perPage)
+            ->withQueryString();
 
         return response()->json([
             'data' => UserResource::collection($users),
@@ -61,6 +77,15 @@ class EnrollmentController extends Controller
         $audit->record(SecurityEventType::UserCreated, $request->user(), $user, [], $request);
 
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))], 201);
+    }
+
+    public function updateUser(UpdateUserRequest $request, User $user, SecurityLogService $audit): JsonResponse
+    {
+        $this->authorize('update', $user);
+        $user->update($request->validated());
+        $audit->record(SecurityEventType::UserUpdated, $request->user(), $user, [], $request);
+
+        return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
     }
 
     public function storeCredential(StoreCredentialRequest $request, User $user, SecurityLogService $audit, SignedQrService $qr): JsonResponse

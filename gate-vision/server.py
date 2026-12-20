@@ -108,10 +108,12 @@ def assess_quality(frame, face):
     x, y, w, h = [int(v) for v in face["box"]]
     x, y = max(0, x), max(0, y)
     crop = frame[y:y + h, x:x + w]
-    sharpness = laplacian_sharpness(cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)) if crop.size else 0.0
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.size else None
+    sharpness = laplacian_sharpness(gray) if gray is not None else 0.0
+    brightness = round(float(gray.mean()), 1) if gray is not None else 0.0
     frontal = frontal_ok(face["landmarks"], w)
     ok, reason = quality_gate(w, sharpness, frontal)
-    return ok, reason, {"width": w, "sharpness": round(sharpness, 1), "frontal": frontal}
+    return ok, reason, {"width": w, "sharpness": round(sharpness, 1), "frontal": frontal, "brightness": brightness}
 
 
 def embed_jpeg(data: bytes):

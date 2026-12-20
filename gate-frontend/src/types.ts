@@ -32,7 +32,7 @@ export interface FaceDetection {
   trackId: number;
   state: 'recognized' | 'unknown' | 'checking';
   identity: { displayId: string | null; name: string | null; program: string | null } | null;
-  quality?: { width: number; sharpness: number; frontal: boolean; ok: boolean; reason: string | null };
+  quality?: { width: number; sharpness: number; frontal: boolean; ok: boolean; reason: string | null; brightness?: number };
 }
 
 export interface PersonRecord {

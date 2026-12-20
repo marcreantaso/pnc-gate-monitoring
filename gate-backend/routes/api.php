@@ -68,6 +68,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::get('/users', [EnrollmentController::class, 'index']);
     Route::post('/users', [EnrollmentController::class, 'storeUser']);
+    Route::patch('/users/{user}', [EnrollmentController::class, 'updateUser']);
     Route::post('/users/{user}/credentials', [EnrollmentController::class, 'storeCredential']);
     Route::patch('/users/{user}/credentials/{credential}/toggle', [EnrollmentController::class, 'toggleCredential']);
     Route::post('/users/{user}/face-profile', [EnrollmentController::class, 'enrollFace']);

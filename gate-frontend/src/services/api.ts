@@ -109,9 +109,25 @@ export const gateApi = {
     return data;
   },
 
-  async getUsers(params?: { page?: number; perPage?: number }): Promise<{ users: PersonRecord[]; meta: PaginationMeta }> {
+  async getUsers(params?: {
+    page?: number;
+    perPage?: number;
+    search?: string;
+    department?: string;
+    program?: string;
+    yearLevel?: string;
+    status?: string;
+  }): Promise<{ users: PersonRecord[]; meta: PaginationMeta }> {
     const { data } = await http.get<{ data: PersonRecord[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>('/api/users', {
-      params: { page: params?.page || undefined, per_page: params?.perPage || undefined },
+      params: {
+        page: params?.page || undefined,
+        per_page: params?.perPage || undefined,
+        search: params?.search || undefined,
+        department: params?.department || undefined,
+        program: params?.program || undefined,
+        year_level: params?.yearLevel || undefined,
+        status: params?.status || undefined,
+      },
     });
     return {
       users: data.data,
@@ -153,6 +169,30 @@ export const gateApi = {
     const { data } = await http.post<{ data: PersonRecord }>(`/api/users/${userId}/credentials`, {
       type,
       value,
+    });
+    return data.data;
+  },
+
+  async updateUser(
+    userId: number,
+    payload: {
+      displayId?: string;
+      fullName?: string;
+      email?: string;
+      department?: string;
+      program?: string | null;
+      yearLevel?: string | null;
+      section?: string | null;
+    }
+  ): Promise<PersonRecord> {
+    const { data } = await http.patch<{ data: PersonRecord }>(`/api/users/${userId}`, {
+      display_id: payload.displayId,
+      full_name: payload.fullName,
+      email: payload.email,
+      department: payload.department,
+      program: payload.program,
+      year_level: payload.yearLevel,
+      section: payload.section,
     });
     return data.data;
   },

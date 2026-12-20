@@ -1,12 +1,8 @@
-@import "@fontsource/nunito-sans/400.css";
-@import "@fontsource/nunito-sans/600.css";
-@import "@fontsource/nunito-sans/700.css";
-@import "@fontsource/nunito-sans/800.css";
 @import "tailwindcss";
 @import "./assets/styles/tokens.css";
 
 @theme {
-  --font-sans: "Nunito Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
 }
 
 body {

@@ -64,7 +64,7 @@ onMounted(() => {
       ? 'h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden'
       : 'min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]'"
   >
-    <AppTopbar v-if="auth.user" @toggle-sidebar="toggleSidebar" />
+    <AppTopbar v-if="auth.user" :realtime-status="realtimeStatus" @toggle-sidebar="toggleSidebar" />
 
     <div
       v-if="auth.user && (realtimeStatus === 'reconnecting' || realtimeStatus === 'offline')"
