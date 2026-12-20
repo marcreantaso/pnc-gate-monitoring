@@ -1,4 +1,5 @@
 node_modules/
+vendor/
 build/
 dist/
 coverage/
@@ -7,3 +8,14 @@ coverage/
 .env*
 !.env.example
 /package-lock.json
+test-results/
+.mysql-run/
+*.sqlite
+*.sqlite3
+*.sql
+gate-backend/storage/logs/*
+!gate-backend/storage/logs/.gitignore
+gate-backend/bootstrap/cache/*.php
+__pycache__/
+*.pyc
+.venv/
