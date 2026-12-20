@@ -37,6 +37,15 @@ python3 main.py             # YOLO_ENABLED=false (default): OpenCV only, nothing
 npm run build               # from gate-frontend/
 ```
 
+### iPhone as a camera source
+
+Only the OpenCV service opens cameras, so a phone works by giving the service a stream URL (Cameras → Add Camera → source “Stream URL (IP camera or phone)”):
+
+1. Put the iPhone and the laptop on the **same network** (home Wi-Fi works; campus Wi-Fi often blocks device-to-device traffic — use the phone’s hotspot there). Reserve a DHCP lease for the iPhone if your router allows it, so its address stays stable.
+2. Install an iPhone app that serves a camera stream over the LAN (MJPEG or RTSP) **or** pushes to a local MediaMTX — verify the specific app’s store listing at install time; start it and note the URL it shows (for example `rtsp://192.168.1.50:554/stream1` or `http://192.168.1.50:8080/video`). Never paste real camera passwords into chat/tickets; the URL is stored encrypted and masked in the UI.
+3. iPhone settings: Auto-Lock → Never while streaming, orientation locked, H.264 (not HEVC), 1280×720, plugged into power, Low Power Mode off.
+4. In PnCGA: Cameras → Add Camera → **Stream URL**, paste the URL, set Rotation/Mirror if needed, click **Test connection** (pass/fail + resolution + fps + preview). Save, then use the camera in Enrollment (source selector) or the live recognition view. If the phone locks, drops off Wi-Fi, or sleeps, the service shows “Camera offline” and reconnects automatically when it returns — the laptop webcam keeps working independently.
+
 Gate controllers use the real driver only. Until a controller protocol is configured and tested on the actual hardware, gate commands report as failed/not connected — there is no simulated mode. Cameras likewise show “Not connected” until a real RTSP stream is configured and reachable through the gateway.
 
 ## Access decision order

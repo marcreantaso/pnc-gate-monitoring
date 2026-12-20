@@ -1,32 +1,32 @@
 # Handoff
 - Date: 2026-12-20
-- Branch: `feat/opencv-camera` (stacked on `fix/realtime-connection`)
-- Task: Disable YOLO; OpenCV-only (YuNet+SFace) face recognition on the camera view (ID number, name, program per enrolled person). Informational only — camera never opens gates or writes decisions.
+- Branch: `Reantaso` (permanent working branch from now on; stacked on `feat/opencv-camera` @ `6a44717`)
+- Task: A) fix enrollment face recognition; B) iPhone/stream camera source for the OpenCV service.
 
-## Root cause / change summary
-YOLO lived only in `gate-vision/` (ultralytics + ByteTrack line-crossing → `camera_events`). Face pipeline was browser face-api (128-d, Euclidean, no model tracking). Now:
+## Root cause (A)
+`useFaceApi.startCamera()` awaited face-api/TensorFlow model loading *before* `getUserMedia`; the load throws “The highest priority backend 'wasm' has not yet been initialized…” (reproduced headless + confirmed in Firefox), so the camera never started and Capture stayed disabled. Enrollment no longer needs browser models at all.
 
 ## Files changed
-- `gate-vision/`: `main.py` dispatches on `YOLO_ENABLED` (default **false** — ultralytics never imported, nothing YOLO loads, no `camera_events` written; legacy code kept in `yolo_worker.py`); new `server.py` (127.0.0.1 HTTP `/health`+`/embed`, WS `/stream` frame+detections together), `matcher.py` (cosine+margin, quality gates ≥80px/sharpness/frontal, IoU tracker, 3-of-5 vote with 3-consecutive switch hysteresis), `gallery.py` (loads gallery from Laravel internal endpoint, refresh 30s); `requirements.txt` drops ultralytics (→ optional `requirements-yolo.txt`); models downloaded to gitignored `models/` (YuNet MIT `8f2383e4…`, SFace Apache-2.0 `0ba9fbf…`; hashes in README).
-- Backend: `config/gate.php` (`vision.yolo_enabled`, service/ws URLs, identity secret; face cosine 0.45/margin 0.08 in settings via `SettingsService` keys `face_cosine_threshold`/`face_margin`); migration `…000012` adds `face_profiles.model/model_version`; `FaceMatchService` = cosine, same-model-only (legacy ⇒ `REENROLL_REQUIRED`, never matches); `VisionClientService` (server-to-server `/embed`); `InternalFaceController` gallery endpoint (shared secret, logged); enrollment forwards frames + duplicate-face block naming the student; terminal verify accepts `frame_base64`; `CameraPolicy::viewIdentities` (Admin today — no other login role exists) + `recognition-token` endpoint logging `footage.viewed`/`camera.identity_viewed`, names stripped server-side without permission; `program` now required on user creation (CSV already had it).
-- Frontend: `CamerasView` recognition panel + `FaceLabelOverlay.vue` (ID/name/program beside box; “Unknown”/“Checking” otherwise); YOLO-only UI (line config, event timeline) hidden when flag off via `/cameras/features`; enrollment/terminal send JPEG frames instead of browser embeddings (face-api kept only for liveness hints); enrollment shows “Re-enroll required” for legacy profiles. Avatar-facing settings renamed to cosine/margin.
-- Docs: both READMEs (setup, model SHA-256, licenses), `AGENTS.md` (+never show unverified name, YOLO stays off, never commit models/.env), `.gitignore` (`*.onnx`, `models/`).
+- `gate-frontend/src/composables/useFaceApi.ts` — camera starts immediately; tfjs loads lazily in background (terminal liveness degrades readably, capture unaffected).
+- `gate-frontend/src/views/EnrollmentView.vue` — no browser camera anymore: source selector (webcam + cameras table), service WS stream with face box, **self-check list** (service reachable / frame received / face found / width+sharpness+frontal with measured values / embedding valid), Capture Sample embeds the current service frame server-side.
+- `gate-backend`: migration `…000013` (`cameras.source_type/rotation/mirror`); `App\Rules\PrivateStreamUrl` (rtsp/http + private LAN only, public rejected); `CameraRequest` source fields; `CamerasController` (serialize source fields — URL never returned; `test-connection` endpoint; recognition-token opens the source server-to-server via `VisionClientService::openSource/testSource`); `CameraService::sourceConfig` (decrypts URL server-side only).
+- `gate-vision/server.py` — only the service opens cameras: per-source capture threads (latest frame only, buffersize 1, cap 1280px, reconnect backoff), rotation/mirror transforms, `POST /sources/open` + `POST /sources/test` (≤5s, resolution/fps/preview/reason), private-URL re-validation, quality metrics in WS detections, `/embed` now logged. `matcher.py` unchanged.
+- `gate-frontend/src/views/CamerasView.vue` — source type/rotation/mirror fields + Test Connection (pass/fail, resolution, fps, preview). `api.ts`/`types.ts` updated. Docs: both READMEs (iPhone setup: same network, app serves MJPEG/RTSP or pushes to MediaMTX, H.264 720p, auto-lock off), `AGENTS.md` (+only service opens cameras; stream URLs private LAN only).
 
 ## Verification
-- Pest 30 passed (cosine, model mismatch, duplicate block naming student, gallery token-only + logged, embed forwarding quality/duplicate paths, view-identities permission); pytest 10 passed (vote/margin/IoU/quality); Vitest 13, lint + build pass.
-- Live service: `/health` ok (models loaded, gallery 0), `/embed` on sample photo ok (128-d; ~85ms at 640px, ~1.8s at 2048px pre-downscale guard); gallery endpoint 200 with secret / 401 without, fetch logged; WS valid token streams frames+detections, invalid rejected (4401); simulated loop: enrolled face → `recognized` with ID/name/program after 3-of-5, others Unknown, identities stripped without permission; `scripts/evaluate.py` runs (mechanics only — identical-image smoke data, **no accuracy claim**).
-- Browser: Cameras panel renders, session streams, timeline/line-config hidden (YOLO off), no page errors. `camera_events` count stayed 0.
-- Baselines: vision process ~3% CPU idle (capture retries); embed ~85ms/640px frame. FPS with a real lit scene **not measurable here**: webcam frames in this env are black (camera covered/dark; Firefox also held /dev/video0 earlier; user not in `video` group). Manual matrix (3 enrolled + 1 unenrolled, 1/2/3m, dim light, glasses, 2 faces, phone photo, walk-past) **not run** — needs people + `sudo usermod -aG video $USER` + re-login.
+- Pest 36 passed (private-URL accept/reject incl. public IP, URL never serialized, test-connection forwarding + readable failure, source opened server-to-server with stored URL); pytest 16 passed (URL validation, transforms, source test success/failure); Vitest 13, lint + build pass.
+- Browser (headless Chromium, synthetic MJPEG stream as the “phone” source): enrollment self-checks all green (frame 640×480, face found, width 230px, sharpness ~154, frontal), Capture Sample saved repeatedly (DB: `samples_count` 1→3, `model=sface`, `face.enrolled` audit rows); Test Connection UI: good URL → Connected 640×480, dead port → readable Failed, public IP → readable Failed.
+- `/sources/test` direct: ok 640×480 with preview. `camera_events` still 0 (YOLO off).
+- NOT verified (needs hardware/people): real iPhone end-to-end, cross-camera enroll↔recognize similarity, 30-min soak (fps/CPU/latency under real scene), laptop-webcam enrollment with a real face (frames in this env are dark; service capture itself works). Run `POST /cameras/test-connection` + the enrollment self-check on the real devices first.
 
 ## Open issues
-- Manual accuracy matrix + threshold calibration (`scripts/evaluate.py` with real consenting-person folders) still required before trusting labels beyond dev.
-- RTSP/Tapo camera hypotheses untested (no camera configured); webcam is the dev source.
-- Existing face profiles (dev: ADMIN001 only; 0 students) are legacy face-api ⇒ “Re-enroll required”. All production enrollments must be redone with camera capture.
-- WS binds 127.0.0.1 (same-machine dev); production browser access needs a proxy/token decision.
-- Separate repo `/home/marc/Documents/YoLo-Algorithm-/` untouched (out of scope).
+- iPhone app choice still to verify in the App Store at install time (O1 LAN MJPEG/RTSP preferred; O2 MediaMTX fallback). Home Wi-Fi assumed; campus Wi-Fi may need hotspot.
+- Existing legacy face-api profiles still need re-enrollment (unchanged).
+- WS binds 127.0.0.1 (dev); production needs a proxy/token decision.
 
 ## Commands to run
 ```bash
-cd gate-vision && cp .env.example .env && .venv/bin/python main.py   # YOLO_ENABLED=false default
-php artisan migrate && php artisan reverb:start && php artisan queue:work --sleep=1
+php artisan migrate
+cd gate-vision && .venv/bin/python main.py   # YOLO_ENABLED=false default
+php artisan reverb:start && php artisan queue:work --sleep=1
 ```

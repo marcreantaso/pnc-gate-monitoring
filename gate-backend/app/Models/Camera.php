@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Camera extends Model
 {
-    protected $fillable = ['gate_id', 'name', 'rtsp_url_encrypted', 'gateway_stream_key', 'line_config', 'enabled'];
+    protected $fillable = ['gate_id', 'name', 'source_type', 'rotation', 'mirror', 'rtsp_url_encrypted', 'gateway_stream_key', 'line_config', 'enabled'];
 
     public function gate(): BelongsTo
     {
@@ -26,6 +26,8 @@ class Camera extends Model
             'rtsp_url_encrypted' => 'encrypted',
             'line_config' => 'array',
             'enabled' => 'boolean',
+            'rotation' => 'integer',
+            'mirror' => 'boolean',
         ];
     }
 }

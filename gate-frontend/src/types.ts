@@ -32,6 +32,7 @@ export interface FaceDetection {
   trackId: number;
   state: 'recognized' | 'unknown' | 'checking';
   identity: { displayId: string | null; name: string | null; program: string | null } | null;
+  quality?: { width: number; sharpness: number; frontal: boolean; ok: boolean; reason: string | null };
 }
 
 export interface PersonRecord {
@@ -187,8 +188,20 @@ export interface CameraRecord {
   gatewayStreamKey: string;
   enabled: boolean;
   status: string;
+  sourceType: 'webcam' | 'stream';
+  rotation: number;
+  mirror: boolean;
   lineConfig: { x1: number; y1: number; x2: number; y2: number } | null;
   hasRtspUrl: boolean;
+}
+
+export interface SourceTestResult {
+  ok: boolean;
+  reason: string | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  previewFrame: string | null;
 }
 
 export interface CameraEventRecord {

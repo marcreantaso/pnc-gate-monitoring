@@ -59,6 +59,30 @@ header, every call logged in `security_logs`) at startup and refreshed
 every 30 s. Capture source: `RTSP_URL` when set (FFMPEG backend), otherwise
 the local webcam (`WEBCAM_INDEX`).
 
+## Camera sources
+
+Only this service opens cameras — enrollment and the live view both
+consume its WebSocket stream, so the browser and the service never fight
+for one device. Sources are opened server-to-server by Laravel:
+
+- `POST /sources/open` `{source_id, type: webcam|stream, url?, webcam_index?, rotation, mirror}`
+  — starts (or keeps) one capture thread per source; latest frame only
+  (`CAP_PROP_BUFFERSIZE 1`), width capped at 1280px, reconnect with
+  backoff (1s → 30s). The default `webcam` source comes from
+  `WEBCAM_INDEX`/`RTSP_URL` env at startup.
+- `POST /sources/test` — same config; opens the source for up to 5s and
+  returns `{ok, width, height, fps, previewFrame, reason}` with readable
+  reasons (unreachable/authentication failed, invalid data/timeout).
+  The preview frame is returned once and never stored.
+- Stream URLs must be `rtsp://` or `http://` to a **private LAN**
+  (RFC1918/loopback/mDNS) address — enforced in Laravel and re-checked
+  here; public addresses are rejected. Credentials in URLs never reach
+  the browser (Laravel decrypts server-side and calls `/sources/open`).
+- Rotation (0/90/180/270) and mirror are applied per source at capture.
+- WS `/stream?source=<id>&token=…` — a dropped phone source reports
+  “Camera offline” and reconnects automatically; other sources (incl.
+  the laptop webcam) are unaffected.
+
 ## Tests, evaluation, licenses
 
 ```bash

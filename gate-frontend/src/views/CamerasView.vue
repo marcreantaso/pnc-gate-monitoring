@@ -31,6 +31,28 @@ const gateId = ref<number | null>(null);
 const rtspUrl = ref('');
 const streamKey = ref('');
 const enabled = ref(true);
+const sourceType = ref<'webcam' | 'stream'>('webcam');
+const rotation = ref(0);
+const mirror = ref(false);
+const testBusy = ref(false);
+const testResult = ref<import('../types').SourceTestResult | null>(null);
+
+async function testConnection() {
+  testBusy.value = true;
+  testResult.value = null;
+  try {
+    testResult.value = await gateApi.testCameraConnection({
+      sourceType: sourceType.value,
+      rtspUrl: rtspUrl.value.trim() || undefined,
+      rotation: rotation.value,
+      mirror: mirror.value,
+    });
+  } catch (err) {
+    testResult.value = { ok: false, reason: extractApiError(err, 'Test connection failed.'), width: null, height: null, fps: null, previewFrame: null };
+  } finally {
+    testBusy.value = false;
+  }
+}
 const lineX1 = ref('0');
 const lineY1 = ref('0.5');
 const lineX2 = ref('1');
@@ -139,6 +161,10 @@ function startEdit(camera: CameraRecord) {
   rtspUrl.value = '';
   streamKey.value = camera.gatewayStreamKey;
   enabled.value = camera.enabled;
+  sourceType.value = camera.sourceType ?? 'webcam';
+  rotation.value = camera.rotation ?? 0;
+  mirror.value = camera.mirror ?? false;
+  testResult.value = null;
   if (camera.lineConfig) {
     lineX1.value = String(camera.lineConfig.x1);
     lineY1.value = String(camera.lineConfig.y1);
@@ -153,7 +179,10 @@ async function submit() {
   const payload = {
     name: name.value.trim(),
     gateId: gateId.value,
+    sourceType: sourceType.value,
     rtspUrl: rtspUrl.value.trim(),
+    rotation: rotation.value,
+    mirror: mirror.value,
     gatewayStreamKey: streamKey.value.trim(),
     enabled: enabled.value,
     lineConfig: {
@@ -271,7 +300,33 @@ onUnmounted(() => {
         <option :value="null">No gate</option>
         <option v-for="g in gatesStore.gates" :key="g.id" :value="g.id">{{ g.name }}</option>
       </select>
-      <input v-model="rtspUrl" type="password" :placeholder="editingId ? 'RTSP URL (leave blank to keep)' : 'RTSP URL'" autocomplete="off" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
+      <div class="grid grid-cols-2 gap-2">
+        <select v-model="sourceType" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]">
+          <option value="webcam">Laptop webcam</option>
+          <option value="stream">Stream URL (IP camera or phone)</option>
+        </select>
+        <select v-model.number="rotation" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]">
+          <option :value="0">Rotation 0°</option>
+          <option :value="90">Rotation 90°</option>
+          <option :value="180">Rotation 180°</option>
+          <option :value="270">Rotation 270°</option>
+        </select>
+      </div>
+      <input v-if="sourceType === 'stream'" v-model="rtspUrl" type="password" :placeholder="editingId ? 'Stream URL (leave blank to keep)' : 'Stream URL — rtsp:// or http:// private LAN address'" autocomplete="off" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
+      <label class="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer">
+        <input v-model="mirror" type="checkbox" class="accent-[var(--brand-500)]" /> Mirror frame
+      </label>
+      <div class="space-y-2">
+        <button type="button" :disabled="testBusy" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50" @click="testConnection">
+          {{ testBusy ? 'Testing…' : 'Test connection' }}
+        </button>
+        <div v-if="testResult" class="space-y-2">
+          <p :class="['text-xs font-semibold', testResult.ok ? 'text-[var(--success)]' : 'text-[var(--danger)]']">
+            {{ testResult.ok ? `Connected — ${testResult.width}×${testResult.height} @ ${testResult.fps ?? '?'} fps` : `Failed — ${testResult.reason}` }}
+          </p>
+          <img v-if="testResult.previewFrame" :src="`data:image/jpeg;base64,${testResult.previewFrame}`" alt="Test preview" class="w-full rounded-[var(--radius-input)] border border-[var(--border)]" />
+        </div>
+      </div>
       <input v-model="streamKey" placeholder="Gateway stream key" required class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
       <div v-if="yoloEnabled" class="grid grid-cols-4 gap-2">
         <input v-model="lineX1" placeholder="Line X1" type="number" step="0.01" min="0" max="1" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
