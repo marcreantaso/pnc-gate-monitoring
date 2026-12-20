@@ -470,6 +470,26 @@ def _handle_signal(signum, frame):
     os._exit(0)
 
 
+encoded_lock = threading.Lock()
+encoded_frame = None
+encoded_b64 = None
+PROCESS_INTERVAL = float(os.environ.get("FACE_PROCESS_INTERVAL", "0.2"))
+
+
+def frame_b64(frame):
+    """JPEG + base64 for a frame, computed once and shared by all clients."""
+    global encoded_frame, encoded_b64
+    with encoded_lock:
+        if encoded_frame is frame and encoded_b64 is not None:
+            return encoded_b64
+    ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+    value = base64.b64encode(encoded.tobytes()).decode() if ok else None
+    with encoded_lock:
+        encoded_frame = frame
+        encoded_b64 = value
+    return value
+
+
 def fps_now() -> float:
     cutoff = time.time() - 2.0
     while processed_times and processed_times[0] < cutoff:
@@ -653,6 +673,8 @@ async def ws_handler(ws):
     print(f"ws: client connected source={source_id} (identities={'yes' if can_see else 'no'})", flush=True)
     try:
         last_seen_frame = None
+        last_processed_at = 0.0
+        last_detections = []
         while True:
             source = sources.get(source_id)
             if source is None:
@@ -666,8 +688,11 @@ async def ws_handler(ws):
             frame, _at = source.get_frame()
             if frame is not None and frame is not last_seen_frame and models_error is None:
                 last_seen_frame = frame
-                detections = process_frame(frame, can_see, tracker)
-                ok_jpg, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+                # Face work is expensive on 4K streams: cap its rate and
+                # keep showing the last detections between runs.
+                if time.time() - last_processed_at >= PROCESS_INTERVAL:
+                    last_detections = process_frame(frame, can_see, tracker)
+                    last_processed_at = time.time()
                 await ws.send(json.dumps({
                     "type": "frame",
                     "source": source_id,
@@ -675,8 +700,8 @@ async def ws_handler(ws):
                     "height": int(frame.shape[0]),
                     "cameraOpen": source.is_open(),
                     "fps": round(fps_now(), 1),
-                    "frame": base64.b64encode(encoded.tobytes()).decode() if ok_jpg else None,
-                    "detections": detections,
+                    "frame": frame_b64(frame),
+                    "detections": last_detections,
                 }))
             elif frame is None or not source.is_open():
                 await ws.send(json.dumps({
