@@ -7,9 +7,8 @@
 - Backup: branch `backup/pre-refactor` (pushed), tag `pre-single-backend`,
   mirror clone at `/tmp/opencode/pnc-gate-monitoring-mirror.git`.
 - One backend remains: `gate-backend/` (Laravel 11 + MySQL).
-  `laravel-backend/`, `server.ts`, and the root JS app are gone
-  (already absent on origin; verified locally, nothing ported —
-  origin `gate-backend` is a superset of both fragments).
+  `laravel-backend/`, `server.ts`, root JS app gone (absent on origin;
+  origin `gate-backend` is a superset of both local fragments).
 - Deleted unreferenced root `public/assets/aistudio/` (20 PNGs).
 - Fixed `gate-backend/.env.example`: quoted `SEED_ADMIN_NAME`
   (unquoted value broke dotenv parsing), `APP_DEBUG=false`.
