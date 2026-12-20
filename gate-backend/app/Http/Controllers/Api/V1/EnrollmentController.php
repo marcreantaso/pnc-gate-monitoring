@@ -197,6 +197,7 @@ class EnrollmentController extends Controller
         $profile->samples_count = $count + 1;
         $profile->consented_at ??= now();
         $profile->save();
+        $vision->reloadGallery();
         $audit->record(SecurityEventType::FaceEnrolled, $request->user(), $profile, [
             'user_id' => $user->id,
             'samples_count' => $profile->samples_count,

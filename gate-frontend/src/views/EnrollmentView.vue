@@ -168,7 +168,7 @@ watch(selectedId, (id) => {
 });
 
 async function assignCredential() {
-  if (!selected.value || !credValue.value.trim()) return;
+  if (!selected.value || (credType.value !== 'QR' && !credValue.value.trim())) return;
   await enrollment.issueCredential(selected.value.id, credType.value, credValue.value.trim());
   credValue.value = '';
 }

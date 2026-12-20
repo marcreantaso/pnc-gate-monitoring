@@ -95,6 +95,24 @@ class VisionClientService
     }
 
     /**
+     * Tell the vision service to re-fetch the enrolled gallery now, so a
+     * just-enrolled face is recognized immediately instead of on the
+     * next periodic refresh. Fire-and-forget: the periodic refresh
+     * remains the fallback.
+     */
+    public function reloadGallery(): void
+    {
+        $url = rtrim((string) config('gate.vision.service_url'), '/').'/reload-gallery';
+
+        try {
+            Http::timeout(10)->acceptJson()->post($url);
+        } catch (ConnectionException) {
+            // Enrollment already saved; the periodic gallery refresh
+            // on the vision service will pick the face up shortly.
+        }
+    }
+
+    /**
      * @return array{status: string, modelsLoaded: bool, galleryCount: int, cameraOpen: bool}
      */
     public function health(): array

@@ -68,29 +68,38 @@ def load_models():
     print("models: YuNet + SFace loaded", flush=True)
 
 
+# The YuNet detector is shared by every source capture thread (live
+# view) and the HTTP /embed handler (enrollment). setInputSize()+detect()
+# must be atomic: interleaving two frame sizes crashes OpenCV with
+# "buf.shape() == m.shape()" and drops the /embed request.
+detector_lock = threading.Lock()
+
+
 def detect_faces(frame):
     if detector is None:
         return []
     height, width = frame.shape[:2]
-    try:
-        detector.setInputSize((width, height))
-    except Exception:
-        pass
-    retval, faces = detector.detect(frame)
-    if faces is None:
-        return []
-    results = []
-    for row in faces:
-        x, y, w, h = [float(v) for v in row[:4]]
-        landmarks = [[float(row[4 + i * 2]), float(row[5 + i * 2])] for i in range(5)]
-        results.append({"box": [x, y, w, h], "landmarks": landmarks, "score": float(row[-1])})
-    return results
+    with detector_lock:
+        try:
+            detector.setInputSize((width, height))
+        except Exception:
+            pass
+        retval, faces = detector.detect(frame)
+        if faces is None:
+            return []
+        results = []
+        for row in faces:
+            x, y, w, h = [float(v) for v in row[:4]]
+            landmarks = [[float(row[4 + i * 2]), float(row[5 + i * 2])] for i in range(5)]
+            results.append({"box": [x, y, w, h], "landmarks": landmarks, "score": float(row[-1])})
+        return results
 
 
 def embed_face(frame, face) -> np.ndarray:
-    aligned = recognizer.alignCrop(frame, np.array(
-        face["box"] + [v for point in face["landmarks"] for v in point] + [face["score"]], dtype=np.float32))
-    return normalize(recognizer.feature(aligned).flatten())
+    with detector_lock:
+        aligned = recognizer.alignCrop(frame, np.array(
+            face["box"] + [v for point in face["landmarks"] for v in point] + [face["score"]], dtype=np.float32))
+        return normalize(recognizer.feature(aligned).flatten())
 
 
 def assess_quality(frame, face):
@@ -112,14 +121,20 @@ def embed_jpeg(data: bytes):
         return False, None, {}, "Frame could not be decoded as an image."
     if frame.shape[1] > 1280:
         frame = cv2.resize(frame, (1280, int(frame.shape[0] * 1280 / frame.shape[1])))
-    faces = detect_faces(frame)
+    try:
+        faces = detect_faces(frame)
+    except Exception as exc:
+        return False, None, {}, f"Face detection failed: {exc}"
     if not faces:
         return False, None, {}, "No face detected. Center face in frame."
     face = max(faces, key=lambda f: f["box"][2] * f["box"][3])
     ok, reason, quality = assess_quality(frame, face)
     if not ok:
         return False, None, quality, reason
-    return True, embed_face(frame, face), quality, None
+    try:
+        return True, embed_face(frame, face), quality, None
+    except Exception as exc:
+        return False, None, quality, f"Face embedding failed: {exc}"
 
 
 # ---- stream URL validation (defense in depth; Laravel enforces too) ------
