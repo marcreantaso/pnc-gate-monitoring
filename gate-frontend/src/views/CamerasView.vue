@@ -120,7 +120,13 @@ function stopRecognition() {
   recogDetections.value = [];
 }
 
-const visibleCameras = computed(() => cameras.value.slice(0, gridSize.value));
+const onlyCameraId = ref<number | null>(null);
+
+const visibleCameras = computed(() =>
+  onlyCameraId.value !== null
+    ? cameras.value.filter((camera) => camera.id === onlyCameraId.value)
+    : cameras.value.slice(0, gridSize.value),
+);
 const gridClass = computed(() => {
   if (gridSize.value === 1) return 'grid-cols-1';
   if (gridSize.value === 9) return 'grid-cols-2 lg:grid-cols-3';
@@ -251,7 +257,26 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <p v-if="loading" class="text-sm text-[var(--text-muted)]">Loading…</p>
+    <div v-if="cameras.length > 1" class="flex flex-wrap gap-1 border-b border-[var(--border)] pb-1">
+      <button
+        type="button"
+        :class="['rounded-md px-3 py-1 text-xs font-bold cursor-pointer', onlyCameraId === null ? 'bg-[var(--brand-500)] text-[var(--on-brand)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]']"
+        @click="onlyCameraId = null"
+      >
+        All
+      </button>
+      <button
+        v-for="camera in cameras"
+        :key="camera.id"
+        type="button"
+        :class="['rounded-md px-3 py-1 text-xs font-bold cursor-pointer', onlyCameraId === camera.id ? 'bg-[var(--brand-500)] text-[var(--on-brand)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]']"
+        @click="onlyCameraId = camera.id"
+      >
+        {{ camera.name }}
+      </button>
+    </div>
+
+    <p v-if="loading && !cameras.length" class="text-sm text-[var(--text-muted)]">Loading…</p>
     <p v-else-if="error" class="text-sm font-semibold text-[var(--danger)]">{{ error }}</p>
     <p v-else-if="!cameras.length" class="text-sm text-[var(--text-muted)]">No cameras configured.</p>
 
