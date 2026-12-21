@@ -30,6 +30,7 @@
   files, `.mysql-run/`, models (`.onnx`/`.pt`), or venvs.
 - Committing to `main`; force-push; history rewrites without approval.
 - Hard-coded face thresholds scattered in code.
+- Never show a name without verification (threshold + margin + 3-of-5 vote); prefer "Unknown" over a guess.
 
 ## Before every commit
 

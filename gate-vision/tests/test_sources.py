@@ -65,10 +65,21 @@ def test_source_success_returns_resolution_and_preview(monkeypatch):
 
 
 def test_source_unreachable_gives_readable_reason(monkeypatch):
+    monkeypatch.setattr(server, "preflight_stream", lambda url, timeout=3.0: None)
     monkeypatch.setattr(server, "open_capture", lambda config: FakeCapture(False))
     result = server.test_source({"type": "stream", "url": "rtsp://192.168.1.50:554/stream1", "rotation": 0, "mirror": False})
     assert result["ok"] is False
-    assert "unreachable or authentication failed" in result["reason"]
+    assert "Codec hint" in result["reason"]
+
+
+def test_source_preflight_reason_short_circuits_before_opening(monkeypatch):
+    opened = []
+    monkeypatch.setattr(server, "preflight_stream", lambda url, timeout=3.0: "Camera rejected the username or password")
+    monkeypatch.setattr(server, "open_capture", lambda config: opened.append(config) or FakeCapture(True, 1))
+    result = server.test_source({"type": "stream", "url": "rtsp://192.168.1.50:554/stream1", "rotation": 0, "mirror": False})
+    assert result["ok"] is False
+    assert result["reason"] == "Camera rejected the username or password"
+    assert opened == []
 
 
 def test_source_public_url_rejected_without_opening(monkeypatch):

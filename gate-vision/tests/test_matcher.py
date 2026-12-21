@@ -120,3 +120,29 @@ def test_only_new_or_stale_tracks_need_checks():
     assert needs[0] is True
     assert needs[1:5] == [False] * 4  # not every frame
     assert needs[5] is True  # periodic re-check of unconfirmed track
+
+
+def test_quality_gate_reports_brightness():
+    assert quality_gate(120, 100.0, True, brightness=120)[0] is True
+    ok, reason = quality_gate(120, 100.0, True, brightness=5)
+    assert ok is False and "too dark" in reason
+
+
+def test_single_enrolled_student_matches_without_margin():
+    gallery = {7: vec(1)}
+    hit = best_match(vec(1), gallery, threshold=0.45, margin=0.08)
+    assert hit["status"] == "matched" and hit["user_id"] == 7
+    assert hit["margin"] is None  # no runner-up, only the threshold applies
+
+
+def test_kalman_coasts_through_two_missed_detections():
+    tracker = IoUVoteTracker()
+    tracker.update([[100, 100, 80, 80]])
+    tid = next(iter(tracker.tracks))
+    first = tracker.update([])
+    assert first == []
+    assert [t for t, _ in tracker.coasted()] == [tid]
+    tracker.update([])
+    assert [t for t, _ in tracker.coasted()] == [tid]  # second miss still coasted
+    tracker.update([])
+    assert tracker.coasted() == []  # third miss: track is no longer shown

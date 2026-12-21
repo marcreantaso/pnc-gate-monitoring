@@ -13,6 +13,7 @@ DEFAULT_THRESHOLD = 0.45
 DEFAULT_MARGIN = 0.08
 MIN_FACE_WIDTH = 80
 MIN_SHARPNESS = 30.0
+MIN_BRIGHTNESS = 40.0
 
 
 def cosine(a, b) -> float:
@@ -45,11 +46,12 @@ def best_match(embedding, gallery: dict, threshold=DEFAULT_THRESHOLD, margin=DEF
     best_score, best_id = scored[0]
     second_score = scored[1][0] if len(scored) > 1 else None
 
+    gap = None if second_score is None else best_score - second_score
     if best_score < threshold:
-        return {"status": "unknown", "user_id": None, "score": best_score, "second_score": second_score}
-    if second_score is not None and best_score - second_score < margin:
-        return {"status": "unknown", "user_id": None, "score": best_score, "second_score": second_score}
-    return {"status": "matched", "user_id": best_id, "score": best_score, "second_score": second_score}
+        return {"status": "unknown", "user_id": None, "score": best_score, "second_score": second_score, "margin": gap}
+    if second_score is not None and gap < margin:
+        return {"status": "unknown", "user_id": None, "score": best_score, "second_score": second_score, "margin": gap}
+    return {"status": "matched", "user_id": best_id, "score": best_score, "second_score": second_score, "margin": gap}
 
 
 def laplacian_sharpness(gray) -> float:
@@ -72,13 +74,15 @@ def frontal_ok(landmarks, width) -> bool:
     return lo - 0.1 * width <= float(nose[0]) <= hi + 0.1 * width
 
 
-def quality_gate(width, sharpness, frontal, min_width=MIN_FACE_WIDTH, min_sharpness=MIN_SHARPNESS):
+def quality_gate(width, sharpness, frontal, min_width=MIN_FACE_WIDTH, min_sharpness=MIN_SHARPNESS, brightness=None, min_brightness=MIN_BRIGHTNESS):
     if width < min_width:
         return False, f"face too small ({int(width)}px, need {min_width}px) — move closer"
     if sharpness < min_sharpness:
         return False, "face image too blurry — hold still"
     if not frontal:
         return False, "face not frontal — look at the camera"
+    if brightness is not None and brightness < min_brightness:
+        return False, f"face too dark ({int(brightness)}, need {int(min_brightness)}) — add light"
     return True, None
 
 
@@ -92,11 +96,50 @@ def iou(a, b) -> float:
     return inter / union if union > 0 else 0.0
 
 
+class _KalmanBox:
+    """Constant-velocity Kalman filter over (x, y, w, h) so boxes stop jittering."""
+
+    def __init__(self, box):
+        import cv2
+
+        self.kf = cv2.KalmanFilter(8, 4)
+        self.kf.measurementMatrix = np.eye(4, 8, dtype=np.float32)
+        self.kf.transitionMatrix = np.eye(8, dtype=np.float32)
+        for i in range(4):
+            self.kf.transitionMatrix[i, i + 4] = 1.0
+        self.kf.processNoiseCov = np.eye(8, dtype=np.float32) * 0.03
+        self.kf.measurementNoiseCov = np.eye(4, dtype=np.float32) * 0.5
+        self.kf.errorCovPost = np.eye(8, dtype=np.float32)
+        state = np.zeros((8, 1), dtype=np.float32)
+        state[:4, 0] = np.asarray(box, dtype=np.float32)
+        self.kf.statePost = state  # whole-array assign: slice mutation is discarded
+        self.missed = 0
+
+    def correct(self, box):
+        # Full KF cycle: predict() fills statePre, correct() fuses the
+        # measurement into statePost. Calling correct() without a prior
+        # predict() zeroes the state (OpenCV uses statePre as the prior).
+        self.missed = 0
+        self.kf.predict()
+        self.kf.correct(np.asarray(box, dtype=np.float32).reshape(4, 1))
+        return self.current()
+
+    def predict(self):
+        self.missed += 1
+        self.kf.predict()
+        return self.current()
+
+    def current(self):
+        x, y, w, h = [float(v) for v in self.kf.statePost[:4, 0]]
+        return [x, y, max(1.0, w), max(1.0, h)]
+
+
 class _Track:
-    __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate")
+    __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate", "kalman")
 
     def __init__(self, box, frame):
         self.box = box
+        self.kalman = _KalmanBox(box)
         self.last_frame = frame
         self.confirmed = None
         self.candidates = deque(maxlen=5)
@@ -145,13 +188,26 @@ class IoUVoteTracker:
                 self.next_id += 1
                 self.tracks[best_id] = _Track(box, self.frame)
             track = self.tracks[best_id]
-            track.box = box
+            track.box = track.kalman.correct(box)
             track.last_frame = self.frame
             track.since_check += 1
             used.add(best_id)
             limit = self.recheck_confirmed if track.confirmed is not None else self.recheck_unconfirmed
             assignments.append((best_id, track.since_check >= limit))
+        self._coasted = []
+        used_ids = {tid for tid, _ in assignments}
+        for tid, track in self.tracks.items():
+            if tid in used_ids:
+                continue
+            predicted = track.kalman.predict()
+            if track.kalman.missed <= 2:
+                track.box = predicted
+                self._coasted.append((tid, predicted))
         return assignments
+
+    def coasted(self):
+        """Tracks shown from Kalman prediction after 1-2 missed detections."""
+        return getattr(self, "_coasted", [])
 
     def record_candidate(self, track_id, user_id):
         track = self.tracks.get(track_id)

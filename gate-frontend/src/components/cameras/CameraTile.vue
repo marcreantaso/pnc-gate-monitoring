@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import Hls from 'hls.js';
+import { Maximize2, Minimize2 } from 'lucide-vue-next';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useSourceStream } from '../../composables/useSourceStream';
+import FaceLabelOverlay from './FaceLabelOverlay.vue';
 import { extractApiError, gateApi } from '../../services/api';
 import type { CameraRecord } from '../../types';
 
@@ -11,6 +13,7 @@ const videoRef = ref<HTMLVideoElement | null>(null);
 const error = ref('');
 const notConnected = ref(false);
 const gatewayActive = ref(false);
+const maximized = ref(false);
 let hls: Hls | null = null;
 
 const stream = useSourceStream();
@@ -74,14 +77,32 @@ onUnmounted(destroyStream);
 </script>
 
 <template>
-  <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
-    <div class="flex items-center justify-between px-3 py-2 border-b border-[var(--border)]">
-      <span class="text-xs font-bold text-[var(--text)]">{{ camera.name }}</span>
-      <span :class="['text-[10px] font-bold uppercase', badgeClass]">{{ badge }}</span>
+  <div :class="['rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] overflow-hidden', maximized ? 'fixed inset-3 z-50 flex flex-col' : '']">
+    <div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)]">
+      <span class="min-w-0 truncate text-xs font-bold text-[var(--text)]">{{ camera.name }}</span>
+      <span class="flex shrink-0 items-center gap-2">
+        <span :class="['text-[10px] font-bold uppercase', badgeClass]">{{ badge }}</span>
+        <button
+          type="button"
+          :aria-label="maximized ? 'Minimize camera' : 'Maximize camera'"
+          class="rounded p-0.5 text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] cursor-pointer"
+          @click.stop="maximized = !maximized"
+        >
+          <Minimize2 v-if="maximized" class="h-3.5 w-3.5" />
+          <Maximize2 v-else class="h-3.5 w-3.5" />
+        </button>
+      </span>
     </div>
-    <div class="relative bg-[var(--bg)] aspect-video">
+    <div :class="['relative bg-[var(--bg)]', maximized ? 'flex-1 min-h-0' : 'aspect-video']">
       <video v-show="gatewayActive && live" ref="videoRef" autoplay muted playsinline class="h-full w-full object-cover" />
-      <img v-if="visionActive" :src="stream.frameSrc.value" alt="Camera feed" class="h-full w-full object-cover" />
+      <img v-if="visionActive" :src="stream.frameSrc.value" alt="Camera feed" :class="['h-full w-full', maximized ? 'object-contain' : 'object-cover']" />
+      <FaceLabelOverlay
+        v-if="visionActive"
+        :detections="stream.detections.value"
+        :frame-width="stream.frameWidth.value"
+        :frame-height="stream.frameHeight.value"
+        :fit="maximized ? 'contain' : 'cover'"
+      />
       <div v-if="!live" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Not live</div>
       <div v-else-if="!visionActive && notConnected && !gatewayActive" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Not connected</div>
       <p v-if="error" class="absolute bottom-2 left-2 right-2 text-xs font-semibold text-[var(--danger)]">{{ error }}</p>

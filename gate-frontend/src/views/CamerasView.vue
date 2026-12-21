@@ -5,10 +5,12 @@ import FaceLabelOverlay from '../components/cameras/FaceLabelOverlay.vue';
 import { extractApiError, gateApi } from '../services/api';
 import { useRealtime } from '../composables/useRealtime';
 import { useGatesStore } from '../stores/gates';
+import { useAuthStore } from '../stores/auth';
 import type { CameraEventRecord, CameraRecord, FaceDetection } from '../types';
 import { formatDateTime } from '../utils/datetime';
 
 const gatesStore = useGatesStore();
+const auth = useAuthStore();
 const cameras = ref<CameraRecord[]>([]);
 const events = ref<CameraEventRecord[]>([]);
 const loading = ref(false);
@@ -62,6 +64,10 @@ const busy = ref(false);
 const snapshotUrls = ref<Record<number, string>>({});
 const yoloEnabled = ref(false);
 const recogActive = ref(false);
+type RecogState = 'idle' | 'connecting' | 'running' | 'offline' | 'unauthorized' | 'error';
+const recogState = ref<RecogState>('idle');
+const recogFps = ref(0);
+const recogDiagnostics = ref(false);
 const recogMessage = ref('');
 const recogFrameSrc = ref('');
 const recogDetections = ref<FaceDetection[]>([]);
@@ -70,15 +76,28 @@ const recogFrameHeight = ref(480);
 let recogSocket: WebSocket | null = null;
 
 async function startRecognition() {
+  if (recogActive.value) return;
   recogMessage.value = '';
+  recogState.value = 'connecting';
   try {
-    const session = await gateApi.getRecognitionToken();
+    const cameraId = onlyCameraId.value ?? visibleCameras.value[0]?.id;
+    const session = await gateApi.getRecognitionToken(cameraId);
     if (session.galleryCount === 0) {
       recogMessage.value = 'No enrolled faces yet. Faces show as Unknown.';
     }
-    const ws = new WebSocket(`${session.wsUrl}&token=${encodeURIComponent(session.token)}`);
+    const diagnostics = recogDiagnostics.value && auth.user?.role === 'admin' ? '&diagnostics=1' : '';
+    const ws = new WebSocket(`${session.wsUrl}${diagnostics}&token=${encodeURIComponent(session.token)}`);
     recogSocket = ws;
     recogActive.value = true;
+    ws.onopen = () => {
+      recogState.value = 'running';
+    };
+    ws.onclose = (event) => {
+      if (recogSocket !== ws) return;
+      recogActive.value = false;
+      recogSocket = null;
+      recogState.value = event.code === 4401 ? 'unauthorized' : 'offline';
+    };
     ws.onmessage = (event) => {
       try {
         const msg = JSON.parse(String(event.data)) as {
@@ -92,9 +111,16 @@ async function startRecognition() {
             recogFrameHeight.value = msg.height;
           }
           recogDetections.value = msg.detections ?? [];
-          if (msg.cameraOpen) recogMessage.value = '';
+          if (typeof (msg as { fps?: number }).fps === 'number') recogFps.value = (msg as { fps?: number }).fps ?? 0;
+          if (msg.cameraOpen) {
+            recogMessage.value = '';
+            recogState.value = 'running';
+          } else {
+            recogState.value = 'offline';
+          }
         } else if (msg.message) {
           recogMessage.value = msg.message;
+          recogState.value = 'offline';
         }
       } catch {
         // Ignore malformed frames; the stream keeps running.
@@ -113,14 +139,23 @@ async function startRecognition() {
 }
 
 function stopRecognition() {
-  recogSocket?.close();
+  const socket = recogSocket;
   recogSocket = null;
+  socket?.close();
   recogActive.value = false;
+  recogState.value = 'idle';
+  recogFps.value = 0;
   recogFrameSrc.value = '';
   recogDetections.value = [];
 }
 
-const visibleCameras = computed(() => cameras.value.slice(0, gridSize.value));
+const onlyCameraId = ref<number | null>(null);
+
+const visibleCameras = computed(() =>
+  onlyCameraId.value !== null
+    ? cameras.value.filter((camera) => camera.id === onlyCameraId.value)
+    : cameras.value.slice(0, gridSize.value),
+);
 const gridClass = computed(() => {
   if (gridSize.value === 1) return 'grid-cols-1';
   if (gridSize.value === 9) return 'grid-cols-2 lg:grid-cols-3';
@@ -228,7 +263,12 @@ onMounted(async () => {
   }
 });
 
+onMounted(() => {
+  window.addEventListener('pagehide', stopRecognition);
+});
+
 onUnmounted(() => {
+  window.removeEventListener('pagehide', stopRecognition);
   mobileQuery?.removeEventListener('change', () => undefined);
   stopRecognition();
 });
@@ -251,7 +291,26 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <p v-if="loading" class="text-sm text-[var(--text-muted)]">Loading…</p>
+    <div v-if="cameras.length > 1" class="flex flex-wrap gap-1 border-b border-[var(--border)] pb-1">
+      <button
+        type="button"
+        :class="['rounded-md px-3 py-1 text-xs font-bold cursor-pointer', onlyCameraId === null ? 'bg-[var(--brand-500)] text-[var(--on-brand)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]']"
+        @click="onlyCameraId = null"
+      >
+        All
+      </button>
+      <button
+        v-for="camera in cameras"
+        :key="camera.id"
+        type="button"
+        :class="['rounded-md px-3 py-1 text-xs font-bold cursor-pointer', onlyCameraId === camera.id ? 'bg-[var(--brand-500)] text-[var(--on-brand)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]']"
+        @click="onlyCameraId = camera.id"
+      >
+        {{ camera.name }}
+      </button>
+    </div>
+
+    <p v-if="loading && !cameras.length" class="text-sm text-[var(--text-muted)]">Loading…</p>
     <p v-else-if="error" class="text-sm font-semibold text-[var(--danger)]">{{ error }}</p>
     <p v-else-if="!cameras.length" class="text-sm text-[var(--text-muted)]">No cameras configured.</p>
 
@@ -269,26 +328,28 @@ onUnmounted(() => {
     <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-sm font-bold text-[var(--brand-300)]">Face Recognition <span class="font-normal text-[var(--text-muted)]">(never opens a gate)</span></h2>
-        <button
-          type="button"
-          class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50"
-          :disabled="recogActive"
-          @click="startRecognition"
-        >
-          Start recognition
-        </button>
+        <div class="flex items-center gap-2">
+          <span v-if="recogState !== 'idle'" class="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold uppercase" :class="recogState === 'running' ? 'text-[var(--success)]' : recogState === 'connecting' ? 'text-[var(--warning)]' : 'text-[var(--danger)]'">
+            {{ recogState === 'running' ? `Running · ${recogFps} fps` : recogState === 'connecting' ? 'Connecting' : recogState === 'offline' ? 'Camera offline' : recogState === 'unauthorized' ? 'Unauthorized' : 'Error' }}
+          </span>
+          <label v-if="auth.user?.role === 'admin'" class="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer">
+            <input v-model="recogDiagnostics" type="checkbox" class="accent-[var(--brand-500)]" />
+            Diagnostics
+          </label>
+          <button
+            type="button"
+            class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50"
+            :disabled="recogState === 'connecting'"
+            @click="recogActive ? stopRecognition() : startRecognition()"
+          >
+            {{ recogActive ? 'Stop recognition' : 'Start recognition' }}
+          </button>
+        </div>
       </div>
       <p v-if="recogMessage" class="text-xs font-semibold text-[var(--warning)]">{{ recogMessage }}</p>
       <div v-if="recogActive || recogFrameSrc" class="relative aspect-video overflow-hidden rounded-[var(--radius-input)] bg-[var(--bg)]">
         <img v-if="recogFrameSrc" :src="recogFrameSrc" alt="Recognition feed" class="h-full w-full object-contain" />
-        <FaceLabelOverlay :detections="recogDetections" :frame-width="recogFrameWidth" :frame-height="recogFrameHeight" />
-        <button
-          type="button"
-          class="absolute bottom-2 right-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer"
-          @click="stopRecognition"
-        >
-          Stop
-        </button>
+        <FaceLabelOverlay :detections="recogDetections" :frame-width="recogFrameWidth" :frame-height="recogFrameHeight" fit="contain" :diagnostics="recogDiagnostics" />
       </div>
       <p v-else class="text-xs text-[var(--text-muted)]">No recognition session. Faces are only labelled after verification; unrecognized faces show “Unknown”.</p>
     </section>
