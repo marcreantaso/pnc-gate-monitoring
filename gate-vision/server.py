@@ -45,7 +45,7 @@ import cv2
 import numpy as np
 
 from gallery import fetch_gallery
-from matcher import IoUVoteTracker, best_match, frontal_ok, laplacian_sharpness, normalize, quality_gate
+from matcher import MIN_FACE_WIDTH, IoUVoteTracker, best_match, frontal_ok, laplacian_sharpness, normalize, quality_gate
 
 BASE = Path(__file__).resolve().parent
 MODELS_DIR = Path(os.environ.get("MODELS_DIR", BASE / "models"))
@@ -57,7 +57,7 @@ IDENTITY_SECRET = os.environ.get("VISION_IDENTITY_SECRET") or os.environ.get("VI
 COSINE_THRESHOLD = float(os.environ.get("FACE_COSINE_THRESHOLD", "0.45"))
 MARGIN = float(os.environ.get("FACE_MARGIN", "0.08"))
 MAX_WIDTH = 960
-DETECT_WIDTH = int(os.environ.get("DETECT_WIDTH", "960"))
+DETECT_WIDTH = int(os.environ.get("DETECT_WIDTH", "1280"))
 DEFAULT_SOURCE_ID = "webcam"
 
 detector = None
@@ -745,6 +745,7 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
             "trackId": track_id,
             "state": state,
             "identity": identity,
+            "tooFar": (not ok) and quality["width"] < MIN_FACE_WIDTH,
             "quality": {**quality, "ok": ok, "reason": quality_reason},
         }
         if diagnostics and match is not None:

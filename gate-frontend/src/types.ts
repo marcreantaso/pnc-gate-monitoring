@@ -36,6 +36,7 @@ export interface FaceDetection {
   quality?: { width: number; sharpness: number; frontal: boolean; ok: boolean; reason: string | null; brightness?: number };
   match?: { score: number | null; margin: number | null; second: number | null };
   coasted?: boolean;
+  tooFar?: boolean;
 }
 
 export interface PersonRecord {
