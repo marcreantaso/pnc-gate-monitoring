@@ -36,6 +36,7 @@ async function resetAll() {
         type="button"
         class="rounded-lg border border-[var(--danger)] px-3 py-1.5 text-[10px] font-bold uppercase text-[var(--danger)] disabled:opacity-40 cursor-pointer"
         :disabled="enrollment.faceBusy || !person.faceProfile.samplesCount"
+        :title="person.faceProfile.samplesCount ? undefined : 'No face profile to delete'"
         @click="deleteOpen = true"
       >
         Delete Profile
