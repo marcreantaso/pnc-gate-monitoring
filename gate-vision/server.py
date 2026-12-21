@@ -57,7 +57,7 @@ IDENTITY_SECRET = os.environ.get("VISION_IDENTITY_SECRET") or os.environ.get("VI
 COSINE_THRESHOLD = float(os.environ.get("FACE_COSINE_THRESHOLD", "0.45"))
 MARGIN = float(os.environ.get("FACE_MARGIN", "0.08"))
 MAX_WIDTH = 960
-DETECT_WIDTH = 640
+DETECT_WIDTH = int(os.environ.get("DETECT_WIDTH", "960"))
 DEFAULT_SOURCE_ID = "webcam"
 
 detector = None
@@ -117,10 +117,26 @@ def detect_faces(frame):
 
 
 def embed_face(frame, face) -> np.ndarray:
+    """SFace embedding; small faces are upscaled first so distant people
+    still produce a usable descriptor."""
     with detector_lock:
-        aligned = recognizer.alignCrop(frame, np.array(
-            face["box"] + [v for point in face["landmarks"] for v in point] + [face["score"]], dtype=np.float32))
-        return normalize(recognizer.feature(aligned).flatten())
+        x, y, w, h = face["box"]
+        target = 112.0
+        if w < target:
+            scale = target / max(1.0, w)
+            cx, cy = x + w / 2, y + h / 2
+            half_w, half_h = max(w, 64.0), max(h, 64.0)
+            x0, y0 = max(0, int(cx - half_w)), max(0, int(cy - half_h))
+            x1, y1 = min(frame.shape[1], int(cx + half_w)), min(frame.shape[0], int(cy + half_h))
+            crop = frame[y0:y1, x0:x1]
+            if crop.size:
+                crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+                box = [(x - x0) * scale, (y - y0) * scale, w * scale, h * scale]
+                landmarks = [[(px - x0) * scale, (py - y0) * scale] for px, py in face["landmarks"]]
+                row = np.array(box + [v for pt in landmarks for v in pt] + [face["score"]], dtype=np.float32)
+                return normalize(recognizer.feature(recognizer.alignCrop(crop, row)).flatten())
+        row = np.array(face["box"] + [v for point in face["landmarks"] for v in point] + [face["score"]], dtype=np.float32)
+        return normalize(recognizer.feature(recognizer.alignCrop(frame, row)).flatten())
 
 
 def assess_quality(frame, face):
@@ -701,10 +717,15 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
     for face, (track_id, need_check) in zip(faces, assignments):
         ok, quality_reason, quality = assess_quality(frame, face)
         match = None
-        if ok and need_check and models_error is None:
-            embedding = embed_face(frame, face)
-            match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
-            tracker.record_candidate(track_id, match["user_id"])
+        if need_check and models_error is None:
+            if ok:
+                embedding = embed_face(frame, face)
+                match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
+                tracker.record_candidate(track_id, match["user_id"])
+            else:
+                # A failed quality gate is still a check outcome: without
+                # this the track stays "Checking" forever.
+                tracker.record_candidate(track_id, None)
         state, uid = tracker.state(track_id)
         identity = None
         if state == "recognized" and can_see_identities:
