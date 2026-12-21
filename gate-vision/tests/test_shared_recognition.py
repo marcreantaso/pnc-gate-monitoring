@@ -30,7 +30,8 @@ def frame():
 
 def test_no_clients_means_no_processing(calls):
     source = server.SourceCapture("webcam", WEBCAM)
-    source.maybe_process(frame())
+    source.latest_detect_frame = source.latest_frame = frame()
+    source.maybe_process()
     assert calls["n"] == 0
 
 
@@ -40,8 +41,9 @@ def test_one_process_per_interval_for_two_clients(calls, monkeypatch):
     source.want_faces(True)
     source.want_faces(True)  # two viewers
 
-    source.maybe_process(frame())
-    source.maybe_process(frame())  # same interval: served from the cache
+    source.latest_detect_frame = source.latest_frame = frame()
+    source.maybe_process()
+    source.maybe_process()  # same interval: served from the cache
 
     assert calls["n"] == 1
     assert source.faces_wanted == 2
@@ -52,9 +54,11 @@ def test_processing_resumes_after_interval(calls, monkeypatch):
     monkeypatch.setattr(server, "PROCESS_INTERVAL", 0.01)
     source = server.SourceCapture("webcam", WEBCAM)
     source.want_faces(True)
-    source.maybe_process(frame())
+    source.latest_detect_frame = source.latest_frame = frame()
+    source.maybe_process()
     time.sleep(0.05)
-    source.maybe_process(frame())
+    source.latest_detect_frame = source.latest_frame = frame()
+    source.maybe_process()
     assert calls["n"] == 2
 
 
@@ -62,7 +66,8 @@ def test_release_stops_interest(calls):
     source = server.SourceCapture("webcam", WEBCAM)
     source.want_faces(True)
     source.want_faces(False)
-    source.maybe_process(frame())
+    source.latest_detect_frame = source.latest_frame = frame()
+    source.maybe_process()
     assert calls["n"] == 0
     assert source.faces_wanted == 0
 

@@ -57,6 +57,7 @@ IDENTITY_SECRET = os.environ.get("VISION_IDENTITY_SECRET") or os.environ.get("VI
 COSINE_THRESHOLD = float(os.environ.get("FACE_COSINE_THRESHOLD", "0.45"))
 MARGIN = float(os.environ.get("FACE_MARGIN", "0.08"))
 MAX_WIDTH = 960
+DETECT_MAX_WIDTH = int(os.environ.get("DETECT_MAX_WIDTH", "1600"))
 DETECT_WIDTH = int(os.environ.get("DETECT_WIDTH", "1280"))
 DEFAULT_SOURCE_ID = "webcam"
 
@@ -356,6 +357,7 @@ class SourceCapture:
         self.source_id = source_id
         self.config = config
         self.latest_frame = None
+        self.latest_detect_frame = None
         self.latest_at = 0.0
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
@@ -395,9 +397,10 @@ class SourceCapture:
         with self.lock:
             self.faces_wanted = max(0, self.faces_wanted + (1 if on else -1))
 
-    def maybe_process(self, frame) -> None:
+    def maybe_process(self) -> None:
         """Run the face pipeline at most once per PROCESS_INTERVAL,
-        no matter how many clients are watching this source."""
+        no matter how many clients are watching this source. Detection
+        runs on the larger frame; boxes are scaled to the sent frame."""
         if self.faces_wanted <= 0 or models_error is not None:
             return
         if time.time() - self.last_processed_at < PROCESS_INTERVAL:
@@ -405,8 +408,18 @@ class SourceCapture:
         with self.process_lock:
             if time.time() - self.last_processed_at < PROCESS_INTERVAL:
                 return
+            with self.lock:
+                hd_frame = self.latest_detect_frame
+                send_frame = self.latest_frame
+            if hd_frame is None or send_frame is None:
+                return
             self.last_processed_at = time.time()
-            self.detections = process_frame(frame, True, self.tracker, True)
+            detections = process_frame(hd_frame, True, self.tracker, True)
+            scale = send_frame.shape[1] / max(1, hd_frame.shape[1])
+            if scale != 1.0:
+                for d in detections:
+                    d["box"] = [round(v * scale, 1) for v in d["box"]]
+            self.detections = detections
 
     def get_detections(self):
         with self.lock:
@@ -440,8 +453,15 @@ class SourceCapture:
                 if frame.shape[1] > MAX_WIDTH:
                     frame = cv2.resize(frame, (MAX_WIDTH, int(frame.shape[0] * MAX_WIDTH / frame.shape[1])))
                 frame = transform_frame(frame, int(self.config.get("rotation", 0)), bool(self.config.get("mirror", False)))
+                send_frame = frame
+                if send_frame.shape[1] > MAX_WIDTH:
+                    send_frame = cv2.resize(send_frame, (MAX_WIDTH, int(send_frame.shape[0] * MAX_WIDTH / send_frame.shape[1])))
+                detect_frame = frame
+                if detect_frame.shape[1] > DETECT_MAX_WIDTH:
+                    detect_frame = cv2.resize(detect_frame, (DETECT_MAX_WIDTH, int(detect_frame.shape[0] * DETECT_MAX_WIDTH / detect_frame.shape[1])))
                 with self.lock:
-                    self.latest_frame = frame
+                    self.latest_frame = send_frame
+                    self.latest_detect_frame = detect_frame
                     self.latest_at = time.time()
                 self.frame_times.append(time.time())
         finally:
@@ -449,6 +469,7 @@ class SourceCapture:
                 cap.release()
             with self.lock:
                 self.latest_frame = None
+                self.latest_detect_frame = None
                 self.latest_at = 0.0
             print(f"capture[{self.source_id}]: released", flush=True)
 
@@ -938,7 +959,7 @@ async def ws_handler(ws):
                     # Never let face work slow the video: run it in the
                     # background and keep sending the latest detections.
                     if process_task is None or process_task.done():
-                        process_task = asyncio.create_task(asyncio.to_thread(source.maybe_process, frame))
+                        process_task = asyncio.create_task(asyncio.to_thread(source.maybe_process))
                     detections = client_view(source.get_detections(), can_see, diagnostics)
                 await ws.send(json.dumps({
                     "type": "frame",
