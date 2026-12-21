@@ -107,3 +107,23 @@ def test_password_never_appears_in_reasons_or_masked_url():
     masked = mask_stream_url(url)
     assert "SuperSecret123" not in masked
     assert masked == f"rtsp://admin:***@127.0.0.1:{server.port}/stream1"
+
+
+def test_frameless_live_source_reports_preflight_reason(monkeypatch):
+    import server
+
+    class StubSource:
+        def is_running(self):
+            return True
+
+        def get_frame(self):
+            return None, 0.0
+
+        def fps(self):
+            return 0.0
+
+    monkeypatch.setattr(server, "_live_source_for", lambda config: StubSource())
+    monkeypatch.setattr(server, "preflight_stream", lambda url, timeout=3.0: "Cannot reach 192.168.1.112:554 (timed out or no route)")
+    result = server.test_source({"type": "stream", "url": "rtsp://u:p@192.168.1.112:554/stream1", "rotation": 0, "mirror": False})
+    assert result["ok"] is False
+    assert result["reason"] == "Cannot reach 192.168.1.112:554 (timed out or no route)"

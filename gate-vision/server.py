@@ -453,7 +453,13 @@ def test_source(config, timeout_s=5.0):
     if live is not None:
         frame, _at = live.get_frame()
         if frame is None:
-            return {"ok": False, "reason": "Camera is in use by the live view — frames not ready yet. Wait a moment or stop the live view.", "width": None, "height": None, "fps": None, "previewFrame": None}
+            # The live view holds the device but nothing arrives: probe
+            # reachability (no second capture) and report the real cause.
+            if config.get("type") == "stream":
+                reason = preflight_stream(str(config.get("url") or ""))
+                if reason:
+                    return {"ok": False, "reason": reason, "width": None, "height": None, "fps": None, "previewFrame": None}
+            return {"ok": False, "reason": "Camera is in use by the live view. No frames yet; wait a moment or stop the live view.", "width": None, "height": None, "fps": None, "previewFrame": None}
         ok_jpg, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
         height, width = frame.shape[:2]
         return {"ok": True, "reason": None, "width": int(width), "height": int(height), "fps": live.fps(), "previewFrame": base64.b64encode(encoded.tobytes()).decode() if ok_jpg else None}
