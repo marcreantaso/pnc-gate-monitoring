@@ -149,7 +149,7 @@ def assess_quality(frame, face):
     brightness = round(float(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 2].mean()), 1) if crop.size else 0.0
     frontal = frontal_ok(face["landmarks"], w)
     ok, reason = quality_gate(w, sharpness, frontal, brightness=brightness)
-    return ok, reason, {"width": w, "sharpness": round(sharpness, 1), "frontal": frontal, "brightness": brightness}
+    return ok, reason, {"width": w, "height": h, "sharpness": round(sharpness, 1), "frontal": frontal, "brightness": brightness, "score": round(float(face["score"]), 3)}
 
 
 def embed_jpeg(data: bytes):
@@ -369,6 +369,8 @@ class SourceCapture:
         self.process_lock = threading.Lock()
         self.detections = []
         self.last_processed_at = 0.0
+        self.native_size = (0, 0)
+        self.process_ms = 0.0
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -414,7 +416,9 @@ class SourceCapture:
             if hd_frame is None or send_frame is None:
                 return
             self.last_processed_at = time.time()
+            started = time.time()
             detections = process_frame(hd_frame, True, self.tracker, True)
+            self.process_ms = round((time.time() - started) * 1000, 1)
             scale = send_frame.shape[1] / max(1, hd_frame.shape[1])
             if scale != 1.0:
                 for d in detections:
@@ -424,6 +428,19 @@ class SourceCapture:
     def get_detections(self):
         with self.lock:
             return list(self.detections)
+
+    def diagnostics(self):
+        with self.lock:
+            native = self.native_size
+            inference = self.latest_detect_frame.shape[1::-1] if self.latest_detect_frame is not None else (0, 0)
+            preview = self.latest_frame.shape[1::-1] if self.latest_frame is not None else (0, 0)
+        return {
+            "camera": list(native),
+            "inference": list(inference),
+            "yunet": [min(int(inference[0] or 0), DETECT_WIDTH), 0],
+            "preview": list(preview),
+            "processMs": self.process_ms,
+        }
 
     def fps(self):
         cutoff = time.time() - 2.0
@@ -450,8 +467,7 @@ class SourceCapture:
                     cap = None
                     continue
                 delay = 1.0
-                if frame.shape[1] > MAX_WIDTH:
-                    frame = cv2.resize(frame, (MAX_WIDTH, int(frame.shape[0] * MAX_WIDTH / frame.shape[1])))
+                native_h, native_w = frame.shape[:2]
                 frame = transform_frame(frame, int(self.config.get("rotation", 0)), bool(self.config.get("mirror", False)))
                 send_frame = frame
                 if send_frame.shape[1] > MAX_WIDTH:
@@ -460,6 +476,7 @@ class SourceCapture:
                 if detect_frame.shape[1] > DETECT_MAX_WIDTH:
                     detect_frame = cv2.resize(detect_frame, (DETECT_MAX_WIDTH, int(detect_frame.shape[0] * DETECT_MAX_WIDTH / detect_frame.shape[1])))
                 with self.lock:
+                    self.native_size = (native_w, native_h)
                     self.latest_frame = send_frame
                     self.latest_detect_frame = detect_frame
                     self.latest_at = time.time()
@@ -970,6 +987,7 @@ async def ws_handler(ws):
                     "fps": round(fps_now(), 1),
                     "frame": frame_b64(frame),
                     "detections": detections,
+                    **({"diag": source.diagnostics()} if diagnostics else {}),
                 }))
             elif frame is None or not source.is_open():
                 await ws.send(json.dumps({
