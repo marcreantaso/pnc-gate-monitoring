@@ -59,6 +59,28 @@ header, every call logged in `security_logs`) at startup and refreshed
 every 30 s. Capture source: `RTSP_URL` when set (FFMPEG backend), otherwise
 the local webcam (`WEBCAM_INDEX`).
 
+## Recognition pipeline
+
+| Step | OpenCV function | Parameters | Purpose |
+|---|---|---|---|
+| Capture | `cv2.VideoCapture` | `CAP_V4L2` webcam, `CAP_FFMPEG` stream, `BUFFERSIZE 1`, latest frame only, width capped 960 | Never decode stale frames |
+| Detection | `cv2.FaceDetectorYN` (YuNet) | score 0.6, NMS 0.3, topK 5000, `setInputSize` per frame size (locked) | Locate faces |
+| Quality gate | `cv2.Laplacian`, landmarks, HSV | face width >= 80 px, sharpness >= 30, frontal pose, brightness (HSV V mean) >= 40 | Reject unusable faces with a measured reason |
+| Alignment + embedding | `FaceRecognizerSF` | `alignCrop` then `feature`, L2 normalized | 128-dim SFace descriptor |
+| Matching | cosine similarity | threshold 0.45, margin 0.08 (margin skipped with one enrolled student) | Identify only when certain |
+| Tracking | IoU association + `cv2.KalmanFilter` | constant velocity, IoU 0.3, coasts through 2 missed detections | Stable boxes, survive brief misses |
+| Temporal voting | 3 of last 5 checks | holds until another identity wins 3 in a row | Never show a one-frame guess |
+| Output states | Checking / Unknown / identity | identity only when the token allows it | ID number, name, program |
+
+Thresholds live in `config/gate.php` / `.env` (`FACE_COSINE_THRESHOLD`,
+`FACE_MARGIN`) and in `matcher.py` defaults. Diagnostics (cosine, margin,
+quality values) are sent only for admin sessions with `diagnostics=1`.
+
+**Known limitation:** OpenCV provides no passive liveness detection. A
+printed photo or a phone screen showing an enrolled face can pass the
+match. Treat recognition as a convenience label, not proof of presence;
+the gate decision logic (Laravel) is the authority.
+
 ## Camera sources
 
 Only this service opens cameras — enrollment and the live view both

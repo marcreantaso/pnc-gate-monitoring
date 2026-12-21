@@ -3,6 +3,7 @@ import Hls from 'hls.js';
 import { Maximize2, Minimize2 } from 'lucide-vue-next';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useSourceStream } from '../../composables/useSourceStream';
+import FaceLabelOverlay from './FaceLabelOverlay.vue';
 import { extractApiError, gateApi } from '../../services/api';
 import type { CameraRecord } from '../../types';
 
@@ -95,6 +96,13 @@ onUnmounted(destroyStream);
     <div :class="['relative bg-[var(--bg)]', maximized ? 'flex-1 min-h-0' : 'aspect-video']">
       <video v-show="gatewayActive && live" ref="videoRef" autoplay muted playsinline class="h-full w-full object-cover" />
       <img v-if="visionActive" :src="stream.frameSrc.value" alt="Camera feed" :class="['h-full w-full', maximized ? 'object-contain' : 'object-cover']" />
+      <FaceLabelOverlay
+        v-if="visionActive"
+        :detections="stream.detections.value"
+        :frame-width="stream.frameWidth.value"
+        :frame-height="stream.frameHeight.value"
+        :fit="maximized ? 'contain' : 'cover'"
+      />
       <div v-if="!live" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Not live</div>
       <div v-else-if="!visionActive && notConnected && !gatewayActive" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Not connected</div>
       <p v-if="error" class="absolute bottom-2 left-2 right-2 text-xs font-semibold text-[var(--danger)]">{{ error }}</p>

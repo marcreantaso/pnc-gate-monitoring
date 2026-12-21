@@ -110,9 +110,9 @@ def assess_quality(frame, face):
     crop = frame[y:y + h, x:x + w]
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.size else None
     sharpness = laplacian_sharpness(gray) if gray is not None else 0.0
-    brightness = round(float(gray.mean()), 1) if gray is not None else 0.0
+    brightness = round(float(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 2].mean()), 1) if crop.size else 0.0
     frontal = frontal_ok(face["landmarks"], w)
-    ok, reason = quality_gate(w, sharpness, frontal)
+    ok, reason = quality_gate(w, sharpness, frontal, brightness=brightness)
     return ok, reason, {"width": w, "sharpness": round(sharpness, 1), "frontal": frontal, "brightness": brightness}
 
 
@@ -499,12 +499,13 @@ def fps_now() -> float:
 
 # ---- recognition pipeline ----------------------------------------------
 
-def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker):
+def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diagnostics: bool = False):
     faces = detect_faces(frame)
     assignments = tracker.update([f["box"] for f in faces])
     detections = []
     for face, (track_id, need_check) in zip(faces, assignments):
         ok, quality_reason, quality = assess_quality(frame, face)
+        match = None
         if ok and need_check and models_error is None:
             embedding = embed_face(frame, face)
             match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
@@ -523,13 +524,35 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker):
                 state = "unknown"
         elif state == "recognized" and not can_see_identities:
             state = "unknown"  # boxes only for roles without identity permission
-        detections.append({
+        entry = {
             "box": [round(v, 1) for v in face["box"]],
             "trackId": track_id,
             "state": state,
             "identity": identity,
             "quality": {**quality, "ok": ok, "reason": quality_reason},
-        })
+        }
+        if diagnostics and match is not None:
+            entry["match"] = {
+                "score": None if match["score"] is None else round(match["score"], 4),
+                "margin": None if match.get("margin") is None else round(match["margin"], 4),
+                "second": None if match["second_score"] is None else round(match["second_score"], 4),
+            }
+        detections.append(entry)
+
+    # Tracks kept alive by Kalman prediction across 1-2 missed detections.
+    for track_id, box in tracker.coasted():
+        state, uid = tracker.state(track_id)
+        identity = None
+        if state == "recognized" and can_see_identities:
+            info = gallery_info(uid)
+            if info:
+                identity = {"displayId": info.get("display_id"), "name": info.get("full_name"), "program": info.get("program")}
+            else:
+                state = "unknown"
+        elif state == "recognized" and not can_see_identities:
+            state = "unknown"
+        detections.append({"box": [round(v, 1) for v in box], "trackId": track_id, "state": state, "identity": identity, "coasted": True})
+
     processed_times.append(time.time())
     return detections
 
@@ -669,6 +692,7 @@ async def ws_handler(ws):
     if not IDENTITY_SECRET:
         can_see = False
     tracker = IoUVoteTracker()
+    diagnostics = (query.get("diagnostics") or ["0"])[0] == "1" and can_see
     sources.acquire(source_id)
     print(f"ws: client connected source={source_id} (identities={'yes' if can_see else 'no'})", flush=True)
     try:
@@ -691,7 +715,7 @@ async def ws_handler(ws):
                 # Face work is expensive on 4K streams: cap its rate and
                 # keep showing the last detections between runs.
                 if time.time() - last_processed_at >= PROCESS_INTERVAL:
-                    last_detections = process_frame(frame, can_see, tracker)
+                    last_detections = await asyncio.to_thread(process_frame, frame, can_see, tracker, diagnostics)
                     last_processed_at = time.time()
                 await ws.send(json.dumps({
                     "type": "frame",

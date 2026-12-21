@@ -1,40 +1,38 @@
-# Handoff — merge Reantaso into fix/camera-lifecycle
+# Handoff: recognition session pipeline
 
-## What changed
+## What changed (branch feat/recognition-session)
 
-- Merged `origin/Reantaso` into `fix/camera-lifecycle` (never main).
-- `gate-vision/server.py`: kept Reantaso multi-source capture
-  (SourceCapture/SourceManager, URL validation, rotation/mirror,
-  `/sources/open`, `/sources/test`) and merged in the lazy lifecycle:
-  sources register without opening, open on first client
-  (`acquire`), release 10s after the last client (`release` timer),
-  `stop_all()` on SIGINT/SIGTERM/`atexit`.
-- Deleted single-camera globals (`latest_frame`, `capture_lock`,
-  zero-arg `open_capture`, `camera_open`, `client_connected/`disconnected)`;
-  all call sites now use per-source acquire/release.
-- `/sources/test` returns the live frame when the device is already
-  held instead of opening it twice. Config change stops the old capture.
-- `useFaceApi.ts`: camera-first via `useCamera`, models load lazily
-  in background (Reantaso intent + single-stream guarantee).
-- Added `gate-vision/tests/test_lifecycle.py` (fake capture factory).
+- `gate-vision/matcher.py`: constant-velocity Kalman smoothing per
+  track (`_KalmanBox`), tracks coast through 2 missed detections,
+  `best_match` returns the margin, `quality_gate` takes brightness.
+- `gate-vision/server.py`: brightness gate on HSV V (min 40);
+  diagnostics (`cos`, gap, quality values) only for admin sessions
+  with `diagnostics=1`; coasted tracks included; `process_frame`
+  runs via `asyncio.to_thread` so the socket loop never blocks.
+- `gate-frontend`: `FaceLabelOverlay` maps frame coordinates onto the
+  letterboxed or cropped image (ResizeObserver) and can show
+  diagnostics; `CamerasView` has session states
+  (connecting, running with fps, camera offline, unauthorized),
+  STOP, `camera_id` of the shown camera, `pagehide` cleanup, and an
+  admin-only diagnostics toggle; `CameraTile` shows the same overlay.
+- `gate-vision/README.md`: "Recognition pipeline" table, thresholds,
+  and the liveness limitation.
+- Tests: Kalman coasting, brightness gate, single-student match.
 
-## Verification (2026-12-20)
+## Verification
 
-- No conflict markers repo-wide; `py_compile` + pyflakes clean.
-- `pytest gate-vision/tests` — 24 passed.
-- Live webcam: no holder before clients; opens on WS connect;
-  2 clients → close 1 stays on, close 2nd releases after ~10s;
-  SIGINT with client connected releases and exits;
-  `/sources/test` ok from live frame; public IP rejected;
-  10 start/stop cycles clean, `lsof /dev/video*` no Python holder.
-- Frontend build + lint + 13 Vitest pass; backend Pest 36 passed.
+- pytest gate-vision: 27 passed; pyflakes clean.
+- Browser (Chromium, dev server): panel showed RUNNING at 2.5 fps,
+  face box drawn, verified label "2302510 / Marc Gian R. Reantaso",
+  STOP returned to idle.
 
 ## Open issues
 
-- Running service previously came from `~/Documents/pnc-gate-monitoring`;
-  restart it from this updated checkout.
-- Phase 3 fat-controller refactor still pending (see AGENTS.md rules).
+- 8 cycles/s and 300 ms latency targets are not reachable while the
+  2-core laptop decodes the 4K HEVC camera; measured ~2.5-6 fps.
+- OpenCV has no passive liveness check (photos can pass).
 
 ## Next step
 
-Review the fix/camera-lifecycle PR, then merge to main.
+Manual matrix (3 enrolled people, distances, dim light, glasses,
+two faces, phone photo) on real hardware, then merge.

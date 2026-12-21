@@ -34,6 +34,8 @@ export interface FaceDetection {
   state: 'recognized' | 'unknown' | 'checking';
   identity: { displayId: string | null; name: string | null; program: string | null } | null;
   quality?: { width: number; sharpness: number; frontal: boolean; ok: boolean; reason: string | null; brightness?: number };
+  match?: { score: number | null; margin: number | null; second: number | null };
+  coasted?: boolean;
 }
 
 export interface PersonRecord {
