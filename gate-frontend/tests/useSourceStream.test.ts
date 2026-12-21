@@ -48,7 +48,7 @@ describe('useSourceStream', () => {
     await stream.open(3);
 
     expect(gateApi.getRecognitionToken).toHaveBeenCalledWith(3);
-    expect(FakeSocket.instances[0].url).toBe('ws://x/stream?source=webcam&token=tok');
+    expect(FakeSocket.instances[0].url).toBe('ws://x/stream?source=webcam&faces=1&token=tok');
     scope.stop();
   });
 

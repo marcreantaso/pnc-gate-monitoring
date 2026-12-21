@@ -210,7 +210,7 @@ class EnrollmentController extends Controller
                 throw ValidationException::withMessages(['frame' => $embedded['reason'] ?? 'No usable face found in the frame.']);
             }
             $incoming = $embedded['embedding'];
-            $this->assertNotDuplicate($incoming, $user->id);
+            $this->assertNotDuplicate($incoming, $user->id, $audit);
 
             $model = (string) config('gate.face.model');
             $existing = $profile->embedding;
@@ -263,15 +263,18 @@ class EnrollmentController extends Controller
      *
      * @param  array<int, float>  $incoming
      */
-    private function assertNotDuplicate(array $incoming, int $excludeUserId): void
+    private function assertNotDuplicate(array $incoming, int $excludeUserId, SecurityLogService $audit): void
     {
-        $threshold = (float) app(\App\Services\SettingsService::class)->get('face_cosine_threshold');
-        $best = null;
-        $bestScore = -1.0;
+        $settings = app(\App\Services\SettingsService::class);
+        $threshold = (float) $settings->get('face_cosine_threshold');
+        $margin = (float) $settings->get('face_margin');
+        $scores = [];
+        // Every usable profile counts, whatever model it was enrolled with:
+        // an old-model face is still the same person.
         $others = FaceProfile::query()
             ->with('user')
             ->where('user_id', '!=', $excludeUserId)
-            ->where('model', config('gate.face.model'))
+            ->whereNotNull('embedding')
             ->whereNotNull('consented_at')
             ->where('samples_count', '>', 0)
             ->get();
@@ -279,13 +282,23 @@ class EnrollmentController extends Controller
             if (!is_array($other->embedding) || $other->user === null) {
                 continue;
             }
-            $score = \App\Services\FaceMatchService::cosine($other->embedding, $incoming);
-            if ($score > $bestScore) {
-                $bestScore = $score;
-                $best = $other;
-            }
+            $scores[] = [\App\Services\FaceMatchService::cosine($other->embedding, $incoming), $other];
         }
-        if ($best !== null && $bestScore >= $threshold) {
+        if ($scores === []) {
+            return;
+        }
+        usort($scores, fn ($a, $b) => $b[0] <=> $a[0]);
+        [$bestScore, $best] = $scores[0];
+        $secondScore = $scores[1][0] ?? null;
+
+        $duplicate = $bestScore >= $threshold
+            && ($secondScore === null || $bestScore - $secondScore >= $margin);
+
+        if ($duplicate) {
+            $audit->record(SecurityEventType::FaceDuplicateRejected, request()->user(), $best, [
+                'matched_user_id' => $best->user_id,
+                'score' => round($bestScore, 4),
+            ], request());
             throw ValidationException::withMessages([
                 'frame' => "This face is already enrolled for {$best->user->full_name} ({$best->user->display_id}). Enrollment blocked.",
             ]);
