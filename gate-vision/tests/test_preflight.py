@@ -10,10 +10,11 @@ from server import mask_stream_url, preflight_stream
 
 
 class FakeRtspServer:
-    """One-shot TCP server that replies with a fixed RTSP status line."""
+    """TCP server that answers each RTSP request with the next scripted reply."""
 
-    def __init__(self, response: bytes | None):
-        self.response = response
+    def __init__(self, responses):
+        self.responses = list(responses) if responses is not None else None
+        self.requests = []
         self.sock = socket.socket()
         self.sock.bind(("127.0.0.1", 0))
         self.sock.listen(1)
@@ -27,11 +28,15 @@ class FakeRtspServer:
         except OSError:
             return
         try:
-            if self.response is None:
+            if self.responses is None:
                 time.sleep(2)  # accept but never answer -> client timeout
-            else:
-                conn.recv(1024)
-                conn.sendall(self.response)
+                return
+            while self.responses:
+                data = conn.recv(2048)
+                if not data:
+                    break
+                self.requests.append(data.decode(errors="replace"))
+                conn.sendall(self.responses.pop(0))
         except OSError:
             pass
         finally:
@@ -45,7 +50,7 @@ class FakeRtspServer:
 
 
 def test_200_is_reachable():
-    server = FakeRtspServer(b"RTSP/1.0 200 OK\r\nCSeq: 1\r\n\r\n")
+    server = FakeRtspServer([b"RTSP/1.0 200 OK\r\nCSeq: 1\r\n\r\n"])
     try:
         assert preflight_stream(server.url()) is None
     finally:
@@ -53,7 +58,7 @@ def test_200_is_reachable():
 
 
 def test_401_rejects_credentials():
-    server = FakeRtspServer(b"RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\n\r\n")
+    server = FakeRtspServer([b'RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\nWWW-Authenticate: Basic realm="cam"\r\n\r\n'] * 2)
     try:
         assert preflight_stream(server.url()) == "Camera rejected the username or password"
     finally:
@@ -61,7 +66,7 @@ def test_401_rejects_credentials():
 
 
 def test_404_reports_path():
-    server = FakeRtspServer(b"RTSP/1.0 404 Not Found\r\nCSeq: 1\r\n\r\n")
+    server = FakeRtspServer([b"RTSP/1.0 404 Not Found\r\nCSeq: 1\r\n\r\n"])
     try:
         reason = preflight_stream(server.url())
         assert reason.startswith("Stream path not found")
@@ -71,7 +76,7 @@ def test_404_reports_path():
 
 
 def test_other_codes_returned_as_text():
-    server = FakeRtspServer(b"RTSP/1.0 453 Not Enough Bandwidth\r\nCSeq: 1\r\n\r\n")
+    server = FakeRtspServer([b"RTSP/1.0 453 Not Enough Bandwidth\r\nCSeq: 1\r\n\r\n"])
     try:
         assert preflight_stream(server.url()) == "RTSP server answered: RTSP/1.0 453 Not Enough Bandwidth"
     finally:
@@ -96,8 +101,20 @@ def test_timeout_when_server_never_answers():
         server.close()
 
 
+def test_digest_challenge_then_200_means_credentials_accepted():
+    server = FakeRtspServer([
+        b'RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\nWWW-Authenticate: Digest realm="cam", nonce="abc123"\r\n\r\n',
+        b"RTSP/1.0 200 OK\r\nCSeq: 2\r\n\r\n",
+    ])
+    try:
+        assert preflight_stream(server.url()) is None
+        assert "Authorization: Digest" in server.requests[1]
+    finally:
+        server.close()
+
+
 def test_password_never_appears_in_reasons_or_masked_url():
-    server = FakeRtspServer(b"RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\n\r\n")
+    server = FakeRtspServer([b'RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\nWWW-Authenticate: Basic realm="cam"\r\n\r\n'] * 2)
     url = server.url(password="SuperSecret123")
     try:
         reason = preflight_stream(url)

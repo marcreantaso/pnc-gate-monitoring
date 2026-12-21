@@ -28,6 +28,7 @@ import hmac
 import ipaddress
 import json
 import os
+import re
 import signal
 import socket
 import threading
@@ -180,8 +181,64 @@ def mask_stream_url(url: str) -> str:
     return f"{parsed.scheme}://{user}{host}:{port}{parsed.path or '/'}"
 
 
+def _rtsp_exchange(sock, host, port, path, timeout, authorization=None):
+    """Send one DESCRIBE and return (code, headers dict, status text)."""
+    cseq = _rtsp_exchange.cseq = getattr(_rtsp_exchange, "cseq", 0) + 1
+    auth = f"Authorization: {authorization}\r\n" if authorization else ""
+    request = (
+        f"DESCRIBE rtsp://{host}:{port}{path} RTSP/1.0\r\n"
+        f"CSeq: {cseq}\r\nUser-Agent: PnCGA\r\nAccept: application/sdp\r\n{auth}\r\n"
+    )
+    sock.settimeout(timeout)
+    sock.sendall(request.encode())
+    buffer = b""
+    while b"\r\n\r\n" not in buffer and len(buffer) < 4096:
+        chunk = sock.recv(512)
+        if not chunk:
+            break
+        buffer += chunk
+    head = buffer.split(b"\r\n\r\n", 1)[0].decode(errors="replace")
+    lines = head.split("\r\n")
+    status = lines[0].strip() if lines else ""
+    headers = {}
+    for line in lines[1:]:
+        if ":" in line:
+            key, value = line.split(":", 1)
+            headers[key.strip().lower()] = value.strip()
+    parts = status.split(" ", 2)
+    code = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+    return code, headers, status
+
+
+def _basic_auth(user, password):
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
+def _digest_auth(challenge, method, uri, user, password):
+    values = {}
+    for key, quoted, bare in re.findall(r'(\w+)=(?:"([^"]*)"|([^,\s]+))', challenge):
+        values[key] = quoted or bare
+    realm = values.get("realm", "")
+    nonce = values.get("nonce", "")
+    qop = values.get("qop")
+    md5 = lambda text: hashlib.md5(text.encode()).hexdigest()
+    ha1 = md5(f"{user}:{realm}:{password}")
+    ha2 = md5(f"{method}:{uri}")
+    if qop and "auth" in qop:
+        nc, cnonce = "00000001", hashlib.md5(str(time.time()).encode()).hexdigest()[:8]
+        response = md5(f"{ha1}:{nonce}:{nc}:{cnonce}:auth:{ha2}")
+        return (f'Digest username="{user}", realm="{realm}", nonce="{nonce}", uri="{uri}", '
+                f'response="{response}", qop=auth, nc={nc}, cnonce="{cnonce}"')
+    response = md5(f"{ha1}:{nonce}:{ha2}")
+    return f'Digest username="{user}", realm="{realm}", nonce="{nonce}", uri="{uri}", response="{response}"'
+
+
 def preflight_stream(url: str, timeout: float = 3.0):
-    """Cheap reachability + RTSP status probe. Returns a readable reason or None."""
+    """Cheap reachability + authenticated RTSP status probe.
+
+    Returns a readable reason or None. The URL is never echoed with
+    credentials; only host/port appear in messages.
+    """
     parsed = urlparse(url or "")
     host = parsed.hostname
     if not host:
@@ -206,22 +263,22 @@ def preflight_stream(url: str, timeout: float = 3.0):
         path = parsed.path or "/"
         if parsed.query:
             path += "?" + parsed.query
-        request = (
-            f"DESCRIBE rtsp://{host}:{port}{path} RTSP/1.0\r\n"
-            "CSeq: 1\r\nUser-Agent: PnCGA\r\nAccept: application/sdp\r\n\r\n"
-        )
-        sock.settimeout(timeout)
-        sock.sendall(request.encode())
-        buffer = b""
-        while b"\r\n" not in buffer and len(buffer) < 512:
-            chunk = sock.recv(256)
-            if not chunk:
-                break
-            buffer += chunk
-        status = buffer.split(b"\r\n", 1)[0].decode(errors="replace").strip()
-        parts = status.split(" ", 2)
-        code = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+        uri = f"rtsp://{host}:{port}{path}"
+        user, password = parsed.username, parsed.password
+
+        code, headers, status = _rtsp_exchange(sock, host, port, path, timeout)
+        challenge = headers.get("www-authenticate")
+        if code == 401 and user is not None:
+            if challenge and challenge.lower().startswith("digest"):
+                code, headers, status = _rtsp_exchange(
+                    sock, host, port, path, timeout, _digest_auth(challenge, "DESCRIBE", uri, user, password or ""))
+            else:
+                code, headers, status = _rtsp_exchange(
+                    sock, host, port, path, timeout, _basic_auth(user, password or ""))
+
         if code == 401:
+            if not user:
+                return "Camera requires a username and password in the stream URL"
             return "Camera rejected the username or password"
         if code == 404:
             return "Stream path not found (try /stream2 or check the camera manual)"
