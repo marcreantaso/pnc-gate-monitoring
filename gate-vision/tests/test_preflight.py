@@ -1,0 +1,109 @@
+import socket
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from server import mask_stream_url, preflight_stream
+
+
+class FakeRtspServer:
+    """One-shot TCP server that replies with a fixed RTSP status line."""
+
+    def __init__(self, response: bytes | None):
+        self.response = response
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(1)
+        self.port = self.sock.getsockname()[1]
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self):
+        try:
+            conn, _ = self.sock.accept()
+        except OSError:
+            return
+        try:
+            if self.response is None:
+                time.sleep(2)  # accept but never answer -> client timeout
+            else:
+                conn.recv(1024)
+                conn.sendall(self.response)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    def url(self, user="admin", password="secret"):
+        return f"rtsp://{user}:{password}@127.0.0.1:{self.port}/stream1"
+
+    def close(self):
+        self.sock.close()
+
+
+def test_200_is_reachable():
+    server = FakeRtspServer(b"RTSP/1.0 200 OK\r\nCSeq: 1\r\n\r\n")
+    try:
+        assert preflight_stream(server.url()) is None
+    finally:
+        server.close()
+
+
+def test_401_rejects_credentials():
+    server = FakeRtspServer(b"RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\n\r\n")
+    try:
+        assert preflight_stream(server.url()) == "Camera rejected the username or password"
+    finally:
+        server.close()
+
+
+def test_404_reports_path():
+    server = FakeRtspServer(b"RTSP/1.0 404 Not Found\r\nCSeq: 1\r\n\r\n")
+    try:
+        reason = preflight_stream(server.url())
+        assert reason.startswith("Stream path not found")
+        assert "/stream2" in reason
+    finally:
+        server.close()
+
+
+def test_other_codes_returned_as_text():
+    server = FakeRtspServer(b"RTSP/1.0 453 Not Enough Bandwidth\r\nCSeq: 1\r\n\r\n")
+    try:
+        assert preflight_stream(server.url()) == "RTSP server answered: RTSP/1.0 453 Not Enough Bandwidth"
+    finally:
+        server.close()
+
+
+def test_closed_port_is_refused():
+    probe = socket.socket()
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()  # nothing listens on this port now
+    reason = preflight_stream(f"rtsp://127.0.0.1:{port}/stream1")
+    assert reason == f"Connection refused on port {port} (RTSP may be disabled)"
+
+
+def test_timeout_when_server_never_answers():
+    server = FakeRtspServer(None)
+    try:
+        reason = preflight_stream(server.url(), timeout=0.2)
+        assert reason.endswith("(timed out or no route)")
+    finally:
+        server.close()
+
+
+def test_password_never_appears_in_reasons_or_masked_url():
+    server = FakeRtspServer(b"RTSP/1.0 401 Unauthorized\r\nCSeq: 1\r\n\r\n")
+    url = server.url(password="SuperSecret123")
+    try:
+        reason = preflight_stream(url)
+    finally:
+        server.close()
+    assert "SuperSecret123" not in reason
+    masked = mask_stream_url(url)
+    assert "SuperSecret123" not in masked
+    assert masked == f"rtsp://admin:***@127.0.0.1:{server.port}/stream1"

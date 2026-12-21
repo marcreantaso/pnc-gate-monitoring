@@ -22,18 +22,23 @@ Endpoints:
 import asyncio
 import atexit
 import base64
+import errno
 import hashlib
 import hmac
 import ipaddress
 import json
 import os
 import signal
+import socket
 import threading
 import time
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+
+# Force RTSP over TCP before OpenCV/FFmpeg loads; UDP drops frames badly.
+os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp")
 
 import cv2
 import numpy as np
@@ -164,6 +169,69 @@ def validate_stream_url(url):
     if lower == "localhost" or lower.endswith(".local") or "." not in host:
         return True, None
     return False, "Stream URL host cannot be verified as a private LAN address."
+
+
+def mask_stream_url(url: str) -> str:
+    """rtsp://user:***@host:554/path. Never expose the password."""
+    parsed = urlparse(url or "")
+    host = parsed.hostname or "host"
+    port = parsed.port or (554 if parsed.scheme == "rtsp" else 80)
+    user = f"{parsed.username}:***@" if parsed.username else ""
+    return f"{parsed.scheme}://{user}{host}:{port}{parsed.path or '/'}"
+
+
+def preflight_stream(url: str, timeout: float = 3.0):
+    """Cheap reachability + RTSP status probe. Returns a readable reason or None."""
+    parsed = urlparse(url or "")
+    host = parsed.hostname
+    if not host:
+        return "Stream URL must include a host."
+    scheme = parsed.scheme
+    port = parsed.port or (554 if scheme == "rtsp" else 80)
+
+    try:
+        sock = socket.create_connection((host, port), timeout=timeout)
+    except socket.gaierror:
+        return f"Cannot resolve host {host}"
+    except socket.timeout:
+        return f"Cannot reach {host}:{port} (timed out or no route)"
+    except OSError as exc:
+        if exc.errno == errno.ECONNREFUSED:
+            return f"Connection refused on port {port} (RTSP may be disabled)"
+        return f"Cannot reach {host}:{port} (timed out or no route)"
+
+    try:
+        if scheme != "rtsp":
+            return None
+        path = parsed.path or "/"
+        if parsed.query:
+            path += "?" + parsed.query
+        request = (
+            f"DESCRIBE rtsp://{host}:{port}{path} RTSP/1.0\r\n"
+            "CSeq: 1\r\nUser-Agent: PnCGA\r\nAccept: application/sdp\r\n\r\n"
+        )
+        sock.settimeout(timeout)
+        sock.sendall(request.encode())
+        buffer = b""
+        while b"\r\n" not in buffer and len(buffer) < 512:
+            chunk = sock.recv(256)
+            if not chunk:
+                break
+            buffer += chunk
+        status = buffer.split(b"\r\n", 1)[0].decode(errors="replace").strip()
+        parts = status.split(" ", 2)
+        code = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+        if code == 401:
+            return "Camera rejected the username or password"
+        if code == 404:
+            return "Stream path not found (try /stream2 or check the camera manual)"
+        if code is not None and code >= 400:
+            return f"RTSP server answered: {status}"
+        return None
+    except (socket.timeout, OSError):
+        return f"Cannot reach {host}:{port} (timed out or no route)"
+    finally:
+        sock.close()
 
 
 def transform_frame(frame, rotation=0, mirror=False):
@@ -389,9 +457,20 @@ def test_source(config, timeout_s=5.0):
         ok_jpg, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
         height, width = frame.shape[:2]
         return {"ok": True, "reason": None, "width": int(width), "height": int(height), "fps": live.fps(), "previewFrame": base64.b64encode(encoded.tobytes()).decode() if ok_jpg else None}
+    if config.get("type") == "stream":
+        preflight_reason = preflight_stream(str(config.get("url") or ""))
+        if preflight_reason:
+            return {"ok": False, "reason": preflight_reason, "width": None, "height": None, "fps": None, "previewFrame": None}
+
     cap = open_capture(config)
     if cap is None or not cap.isOpened():
-        return {"ok": False, "reason": "Could not open the stream (unreachable or authentication failed). Check the URL, credentials, and that the device is on the same network.", "width": None, "height": None, "fps": None, "previewFrame": None}
+        reason = (
+            "Host reachable and RTSP responded, but OpenCV could not open the stream. "
+            "Codec hint: H.264 is recommended over H.265/HEVC."
+        ) if config.get("type") == "stream" else (
+            "Could not open the camera. Check that it is connected and not in use by another app."
+        )
+        return {"ok": False, "reason": reason, "width": None, "height": None, "fps": None, "previewFrame": None}
 
     deadline = time.time() + timeout_s
     timestamps = []
