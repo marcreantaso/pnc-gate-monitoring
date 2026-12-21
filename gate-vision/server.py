@@ -45,7 +45,7 @@ import cv2
 import numpy as np
 
 from gallery import fetch_gallery
-from matcher import MIN_FACE_WIDTH, IoUVoteTracker, best_match, frontal_ok, laplacian_sharpness, normalize, quality_gate
+from matcher import MIN_FACE_WIDTH, IoUVoteTracker, best_match, frontal_ok, landmarks_inside_box, laplacian_sharpness, normalize, pose_metrics, quality_assessment
 
 BASE = Path(__file__).resolve().parent
 MODELS_DIR = Path(os.environ.get("MODELS_DIR", BASE / "models"))
@@ -141,15 +141,29 @@ def embed_face(frame, face) -> np.ndarray:
 
 
 def assess_quality(frame, face):
-    x, y, w, h = [int(v) for v in face["box"]]
+    fx, fy, fw, fh = [float(v) for v in face["box"]]
+    frame_h, frame_w = frame.shape[:2]
+    # Measured before clamping: a box crossing the frame edge is truncated
+    # evidence even when the visible slice looks usable.
+    outside_frame = fx < 0 or fy < 0 or fx + fw > frame_w or fy + fh > frame_h
+    landmarks_inside = landmarks_inside_box(face["landmarks"], face["box"])
+    x, y, w, h = int(fx), int(fy), int(fw), int(fh)
     x, y = max(0, x), max(0, y)
     crop = frame[y:y + h, x:x + w]
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.size else None
     sharpness = laplacian_sharpness(gray) if gray is not None else 0.0
     brightness = round(float(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 2].mean()), 1) if crop.size else 0.0
+    contrast = round(float(gray.std()), 1) if gray is not None and gray.size else 0.0
     frontal = frontal_ok(face["landmarks"], w)
-    ok, reason = quality_gate(w, sharpness, frontal, brightness=brightness)
-    return ok, reason, {"width": w, "height": h, "sharpness": round(sharpness, 1), "frontal": frontal, "brightness": brightness, "score": round(float(face["score"]), 3)}
+    score = round(float(face["score"]), 3)
+    result = quality_assessment(w, sharpness, frontal, brightness=brightness, height=h,
+                                score=score, outside_frame=outside_frame,
+                                landmarks_inside=landmarks_inside)
+    quality = {"width": w, "height": h, "sharpness": round(sharpness, 1), "frontal": frontal,
+               "brightness": brightness, "contrast": contrast, "score": score,
+               "outsideFrame": outside_frame, "landmarksInside": landmarks_inside,
+               "reasonCode": result["reason_code"], **pose_metrics(face["landmarks"], w)}
+    return result["ok"], result["reason"], quality
 
 
 def embed_jpeg(data: bytes):
@@ -166,7 +180,7 @@ def embed_jpeg(data: bytes):
     except Exception as exc:
         return False, None, {}, f"Face detection failed: {exc}"
     if not faces:
-        return False, None, {}, "No face detected. Center face in frame."
+        return False, None, {"reasonCode": "no_face_detected"}, "No face detected. Center face in frame."
     face = max(faces, key=lambda f: f["box"][2] * f["box"][3])
     ok, reason, quality = assess_quality(frame, face)
     if not ok:
@@ -434,10 +448,12 @@ class SourceCapture:
             native = self.native_size
             inference = self.latest_detect_frame.shape[1::-1] if self.latest_detect_frame is not None else (0, 0)
             preview = self.latest_frame.shape[1::-1] if self.latest_frame is not None else (0, 0)
+        yunet_w = min(int(inference[0] or 0), DETECT_WIDTH)
+        yunet_h = int(round(int(inference[1] or 0) * yunet_w / int(inference[0]))) if inference[0] else 0
         return {
             "camera": list(native),
             "inference": list(inference),
-            "yunet": [min(int(inference[0] or 0), DETECT_WIDTH), 0],
+            "yunet": [yunet_w, yunet_h],
             "preview": list(preview),
             "processMs": self.process_ms,
         }

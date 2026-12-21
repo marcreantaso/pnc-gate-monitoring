@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from matcher import IoUVoteTracker, best_match, cosine, frontal_ok, iou, normalize, quality_gate
+from matcher import IoUVoteTracker, best_match, cosine, frontal_ok, landmarks_inside_box, iou, normalize, pose_metrics, quality_assessment, quality_gate
 
 
 def vec(seed):
@@ -43,6 +43,62 @@ def test_quality_gate():
     assert quality_gate(40, 100.0, True)[1].startswith("face too small")
     assert quality_gate(120, 1.0, True)[1].startswith("face image too blurry")
     assert quality_gate(120, 100.0, False)[1].startswith("face not frontal")
+
+
+def test_quality_assessment_reason_codes():
+    ok = dict(width=120, height=120, sharpness=100.0, frontal=True, brightness=120, score=0.9)
+    assert quality_assessment(**ok) == {"ok": True, "reason": None, "reason_code": "acceptable"}
+    cases = [
+        ({"outside_frame": True}, "partially_outside_frame"),
+        ({"width": 40}, "too_small"),
+        ({"height": 40}, "too_small"),
+        ({"score": 0.3}, "low_detector_confidence"),
+        ({"sharpness": 1.0}, "blurry"),
+        ({"brightness": 5}, "too_dark"),
+        ({"frontal": False}, "not_frontal"),
+        ({"landmarks_inside": False}, "partially_obstructed"),
+    ]
+    for override, code in cases:
+        result = quality_assessment(**{**ok, **override})
+        assert result["ok"] is False and result["reason_code"] == code, override
+        assert result["reason"]  # human-readable reason always present on rejection
+
+
+def test_quality_gate_wrapper_keeps_old_signature():
+    # Old callers unpack a 2-tuple and match on the message text.
+    assert quality_gate(120, 100.0, True, height=120, score=0.9)[0] is True
+    assert "too small" in quality_gate(120, 100.0, True, height=40)[1]
+    assert "confidence" in quality_gate(120, 100.0, True, score=0.3)[1]
+    assert "outside frame" in quality_gate(120, 100.0, True, outside_frame=True)[1]
+
+
+def test_pose_metrics_and_landmarks_inside():
+    level = [[30, 40], [70, 42], [50, 60], [35, 85], [65, 85]]
+    metrics = pose_metrics(level, 100)
+    assert metrics["yaw"] == pytest.approx(0.0, abs=0.03)
+    assert metrics["eyeDistanceRatio"] == pytest.approx(0.4)
+    profile = [[30, 40], [70, 42], [68, 60], [35, 85], [65, 85]]
+    assert abs(pose_metrics(profile, 100)["yaw"]) > 0.3
+    assert pose_metrics(None, 100)["yaw"] is None
+    assert landmarks_inside_box(level, [20, 30, 60, 70]) is True
+    assert landmarks_inside_box([[500, 500]] + level[1:], [20, 30, 60, 70]) is False
+
+
+def test_assess_quality_on_synthetic_frame():
+    import server  # noqa: PLC0415 - heavy import kept out of module import time
+
+    rng = np.random.default_rng(7)
+    frame = rng.integers(80, 180, size=(200, 200, 3), dtype=np.uint8)
+    face = {"box": [50, 50, 100, 100], "score": 0.9,
+            "landmarks": [[80, 80], [120, 82], [100, 100], [85, 125], [115, 125]]}
+    ok, reason, quality = server.assess_quality(frame, face)
+    assert ok is True and reason is None and quality["reasonCode"] == "acceptable"
+    assert quality["yaw"] == pytest.approx(0.0, abs=0.03)
+
+    edge = {**face, "box": [-10, 50, 100, 100]}
+    ok, _reason, quality = server.assess_quality(frame, edge)
+    assert ok is False and quality["reasonCode"] == "partially_outside_frame"
+    assert quality["outsideFrame"] is True
 
 
 def test_frontal_ok():
