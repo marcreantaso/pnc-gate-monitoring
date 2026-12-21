@@ -56,7 +56,8 @@ WS_PORT = int(os.environ.get("VISION_WS_PORT", "8765"))
 IDENTITY_SECRET = os.environ.get("VISION_IDENTITY_SECRET") or os.environ.get("VISION_INTERNAL_SECRET", "")
 COSINE_THRESHOLD = float(os.environ.get("FACE_COSINE_THRESHOLD", "0.45"))
 MARGIN = float(os.environ.get("FACE_MARGIN", "0.08"))
-MAX_WIDTH = 1280
+MAX_WIDTH = 960
+DETECT_WIDTH = 640
 DEFAULT_SOURCE_ID = "webcam"
 
 detector = None
@@ -83,22 +84,34 @@ def load_models():
 detector_lock = threading.Lock()
 
 
+_detector_size = None
+
+
 def detect_faces(frame):
+    global _detector_size
     if detector is None:
         return []
     height, width = frame.shape[:2]
+    # YuNet is much faster on smaller input; boxes are scaled back to
+    # the original frame so every consumer keeps full-resolution coords.
+    scale = min(1.0, DETECT_WIDTH / width) if width > 0 else 1.0
+    probe = frame if scale == 1.0 else cv2.resize(frame, (int(width * scale), int(height * scale)))
+    probe_h, probe_w = probe.shape[:2]
     with detector_lock:
-        try:
-            detector.setInputSize((width, height))
-        except Exception:
-            pass
-        retval, faces = detector.detect(frame)
+        if _detector_size != (probe_w, probe_h):
+            try:
+                detector.setInputSize((probe_w, probe_h))
+                _detector_size = (probe_w, probe_h)
+            except Exception:
+                pass
+        retval, faces = detector.detect(probe)
         if faces is None:
             return []
         results = []
+        inverse = 1.0 / scale
         for row in faces:
-            x, y, w, h = [float(v) for v in row[:4]]
-            landmarks = [[float(row[4 + i * 2]), float(row[5 + i * 2])] for i in range(5)]
+            x, y, w, h = [float(v) * inverse for v in row[:4]]
+            landmarks = [[float(row[4 + i * 2]) * inverse, float(row[5 + i * 2]) * inverse] for i in range(5)]
             results.append({"box": [x, y, w, h], "landmarks": landmarks, "score": float(row[-1])})
         return results
 
@@ -883,7 +896,9 @@ async def ws_handler(ws):
     process_task = None
     try:
         last_seen_frame = None
+        interval = 1.0 / STREAM_FPS
         while True:
+            tick = time.time()
             source = sources.get(source_id)
             if source is None:
                 await ws.send(json.dumps({
@@ -919,7 +934,7 @@ async def ws_handler(ws):
                     "message": "Camera offline — waiting for frames…",
                     "detections": [],
                 }))
-            await asyncio.sleep(1.0 / STREAM_FPS)
+            await asyncio.sleep(max(0.0, interval - (time.time() - tick)))
     except Exception:
         pass
     finally:

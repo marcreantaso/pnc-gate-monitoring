@@ -68,6 +68,8 @@ const identify = ref(false);
 type RecogState = 'idle' | 'connecting' | 'running' | 'offline' | 'unauthorized' | 'error';
 const recogState = ref<RecogState>('idle');
 const recogFps = ref(0);
+const recogVideoFps = ref(0);
+const recogStamps: number[] = [];
 const recogDiagnostics = ref(false);
 const recogMessage = ref('');
 const recogFrameSrc = ref('');
@@ -116,6 +118,10 @@ async function startRecognition() {
           width?: number; height?: number; detections?: FaceDetection[]; cameraOpen?: boolean;
         };
         if (msg.type === 'frame') {
+          const now = performance.now();
+          recogStamps.push(now);
+          while (recogStamps.length && recogStamps[0] < now - 2000) recogStamps.shift();
+          recogVideoFps.value = Math.round(recogStamps.length / 2);
           if (msg.frame) recogFrameSrc.value = `data:image/jpeg;base64,${msg.frame}`;
           if (msg.width && msg.height) {
             recogFrameWidth.value = msg.width;
@@ -341,7 +347,7 @@ onUnmounted(() => {
         <h2 class="text-sm font-bold text-[var(--brand-300)]">Face Recognition <span class="font-normal text-[var(--text-muted)]">(never opens a gate)</span></h2>
         <div class="flex items-center gap-2">
           <span v-if="recogState !== 'idle'" class="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold uppercase" :class="recogState === 'running' ? 'text-[var(--success)]' : recogState === 'connecting' ? 'text-[var(--warning)]' : 'text-[var(--danger)]'">
-            {{ recogState === 'running' ? `Running · ${recogFps} fps` : recogState === 'connecting' ? 'Connecting' : recogState === 'offline' ? 'Camera offline' : recogState === 'unauthorized' ? 'Unauthorized' : 'Error' }}
+            {{ recogState === 'running' ? `Running · ${recogVideoFps} fps · faces ${recogFps}/s` : recogState === 'connecting' ? 'Connecting' : recogState === 'offline' ? 'Camera offline' : recogState === 'unauthorized' ? 'Unauthorized' : 'Error' }}
           </span>
           <label v-if="auth.user?.role === 'admin'" class="flex items-center gap-1 text-[10px] text-[var(--text-muted)] cursor-pointer">
             <input v-model="recogDiagnostics" type="checkbox" class="accent-[var(--brand-500)]" />

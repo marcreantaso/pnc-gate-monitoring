@@ -15,6 +15,8 @@ export function useSourceStream() {
   const frameWidth = ref(640);
   const frameHeight = ref(480);
   const detections = ref<FaceDetection[]>([]);
+  const videoFps = ref(0);
+  const frameStamps: number[] = [];
   let socket: WebSocket | null = null;
 
   async function open(cameraId?: number, options?: { faces?: boolean }) {
@@ -47,6 +49,10 @@ export function useSourceStream() {
             width?: number; height?: number; detections?: FaceDetection[];
           };
           if (msg.type === 'frame') {
+            const now = performance.now();
+            frameStamps.push(now);
+            while (frameStamps.length && frameStamps[0] < now - 2000) frameStamps.shift();
+            videoFps.value = Math.round(frameStamps.length / 2);
             if (msg.frame) frameSrc.value = `data:image/jpeg;base64,${msg.frame}`;
             if (msg.width && msg.height) {
               frameWidth.value = msg.width;
@@ -78,5 +84,5 @@ export function useSourceStream() {
 
   onUnmounted(close);
 
-  return { active, connected, message, frameSrc, frameWidth, frameHeight, detections, open, close };
+  return { active, connected, message, frameSrc, frameWidth, frameHeight, detections, videoFps, open, close };
 }
