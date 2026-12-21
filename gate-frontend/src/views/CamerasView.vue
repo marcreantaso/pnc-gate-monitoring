@@ -64,6 +64,7 @@ const busy = ref(false);
 const snapshotUrls = ref<Record<number, string>>({});
 const yoloEnabled = ref(false);
 const recogActive = ref(false);
+const identify = ref(false);
 type RecogState = 'idle' | 'connecting' | 'running' | 'offline' | 'unauthorized' | 'error';
 const recogState = ref<RecogState>('idle');
 const recogFps = ref(0);
@@ -74,6 +75,16 @@ const recogDetections = ref<FaceDetection[]>([]);
 const recogFrameWidth = ref(640);
 const recogFrameHeight = ref(480);
 let recogSocket: WebSocket | null = null;
+
+function toggleRecognition() {
+  if (recogActive.value) {
+    stopRecognition();
+    identify.value = false;
+  } else {
+    identify.value = true;
+    void startRecognition();
+  }
+}
 
 async function startRecognition() {
   if (recogActive.value) return;
@@ -316,7 +327,7 @@ onUnmounted(() => {
 
     <div v-else :class="['grid gap-4', gridClass]">
       <div v-for="(camera, i) in visibleCameras" :key="camera.id" class="space-y-2">
-        <CameraTile :camera="camera" :live="isLive(i)" @click="selectedIndex = i" />
+        <CameraTile :camera="camera" :live="isLive(i)" :identify="identify" @click="selectedIndex = i" />
         <div class="flex gap-2">
           <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer" @click="startEdit(camera)">Edit</button>
           <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--danger)] cursor-pointer" @click="removeCamera(camera.id)">Delete</button>
@@ -340,7 +351,7 @@ onUnmounted(() => {
             type="button"
             class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50"
             :disabled="recogState === 'connecting'"
-            @click="recogActive ? stopRecognition() : startRecognition()"
+            @click="toggleRecognition"
           >
             {{ recogActive ? 'Stop recognition' : 'Start recognition' }}
           </button>

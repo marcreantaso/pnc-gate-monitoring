@@ -28,6 +28,7 @@ import hmac
 import ipaddress
 import json
 import os
+import re
 import signal
 import socket
 import threading
@@ -180,8 +181,64 @@ def mask_stream_url(url: str) -> str:
     return f"{parsed.scheme}://{user}{host}:{port}{parsed.path or '/'}"
 
 
+def _rtsp_exchange(sock, host, port, path, timeout, authorization=None):
+    """Send one DESCRIBE and return (code, headers dict, status text)."""
+    cseq = _rtsp_exchange.cseq = getattr(_rtsp_exchange, "cseq", 0) + 1
+    auth = f"Authorization: {authorization}\r\n" if authorization else ""
+    request = (
+        f"DESCRIBE rtsp://{host}:{port}{path} RTSP/1.0\r\n"
+        f"CSeq: {cseq}\r\nUser-Agent: PnCGA\r\nAccept: application/sdp\r\n{auth}\r\n"
+    )
+    sock.settimeout(timeout)
+    sock.sendall(request.encode())
+    buffer = b""
+    while b"\r\n\r\n" not in buffer and len(buffer) < 4096:
+        chunk = sock.recv(512)
+        if not chunk:
+            break
+        buffer += chunk
+    head = buffer.split(b"\r\n\r\n", 1)[0].decode(errors="replace")
+    lines = head.split("\r\n")
+    status = lines[0].strip() if lines else ""
+    headers = {}
+    for line in lines[1:]:
+        if ":" in line:
+            key, value = line.split(":", 1)
+            headers[key.strip().lower()] = value.strip()
+    parts = status.split(" ", 2)
+    code = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+    return code, headers, status
+
+
+def _basic_auth(user, password):
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
+def _digest_auth(challenge, method, uri, user, password):
+    values = {}
+    for key, quoted, bare in re.findall(r'(\w+)=(?:"([^"]*)"|([^,\s]+))', challenge):
+        values[key] = quoted or bare
+    realm = values.get("realm", "")
+    nonce = values.get("nonce", "")
+    qop = values.get("qop")
+    md5 = lambda text: hashlib.md5(text.encode()).hexdigest()
+    ha1 = md5(f"{user}:{realm}:{password}")
+    ha2 = md5(f"{method}:{uri}")
+    if qop and "auth" in qop:
+        nc, cnonce = "00000001", hashlib.md5(str(time.time()).encode()).hexdigest()[:8]
+        response = md5(f"{ha1}:{nonce}:{nc}:{cnonce}:auth:{ha2}")
+        return (f'Digest username="{user}", realm="{realm}", nonce="{nonce}", uri="{uri}", '
+                f'response="{response}", qop=auth, nc={nc}, cnonce="{cnonce}"')
+    response = md5(f"{ha1}:{nonce}:{ha2}")
+    return f'Digest username="{user}", realm="{realm}", nonce="{nonce}", uri="{uri}", response="{response}"'
+
+
 def preflight_stream(url: str, timeout: float = 3.0):
-    """Cheap reachability + RTSP status probe. Returns a readable reason or None."""
+    """Cheap reachability + authenticated RTSP status probe.
+
+    Returns a readable reason or None. The URL is never echoed with
+    credentials; only host/port appear in messages.
+    """
     parsed = urlparse(url or "")
     host = parsed.hostname
     if not host:
@@ -206,22 +263,22 @@ def preflight_stream(url: str, timeout: float = 3.0):
         path = parsed.path or "/"
         if parsed.query:
             path += "?" + parsed.query
-        request = (
-            f"DESCRIBE rtsp://{host}:{port}{path} RTSP/1.0\r\n"
-            "CSeq: 1\r\nUser-Agent: PnCGA\r\nAccept: application/sdp\r\n\r\n"
-        )
-        sock.settimeout(timeout)
-        sock.sendall(request.encode())
-        buffer = b""
-        while b"\r\n" not in buffer and len(buffer) < 512:
-            chunk = sock.recv(256)
-            if not chunk:
-                break
-            buffer += chunk
-        status = buffer.split(b"\r\n", 1)[0].decode(errors="replace").strip()
-        parts = status.split(" ", 2)
-        code = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
+        uri = f"rtsp://{host}:{port}{path}"
+        user, password = parsed.username, parsed.password
+
+        code, headers, status = _rtsp_exchange(sock, host, port, path, timeout)
+        challenge = headers.get("www-authenticate")
+        if code == 401 and user is not None:
+            if challenge and challenge.lower().startswith("digest"):
+                code, headers, status = _rtsp_exchange(
+                    sock, host, port, path, timeout, _digest_auth(challenge, "DESCRIBE", uri, user, password or ""))
+            else:
+                code, headers, status = _rtsp_exchange(
+                    sock, host, port, path, timeout, _basic_auth(user, password or ""))
+
         if code == 401:
+            if not user:
+                return "Camera requires a username and password in the stream URL"
             return "Camera rejected the username or password"
         if code == 404:
             return "Stream path not found (try /stream2 or check the camera manual)"
@@ -275,6 +332,12 @@ class SourceCapture:
         self.stop_event = threading.Event()
         self.thread = None
         self.frame_times = deque(maxlen=300)
+        # One recognition per source, shared by every viewer.
+        self.faces_wanted = 0
+        self.tracker = IoUVoteTracker()
+        self.process_lock = threading.Lock()
+        self.detections = []
+        self.last_processed_at = 0.0
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -298,6 +361,27 @@ class SourceCapture:
 
     def is_open(self):
         return self.latest_frame is not None and (time.time() - self.latest_at) < 3.0
+
+    def want_faces(self, on: bool) -> None:
+        with self.lock:
+            self.faces_wanted = max(0, self.faces_wanted + (1 if on else -1))
+
+    def maybe_process(self, frame) -> None:
+        """Run the face pipeline at most once per PROCESS_INTERVAL,
+        no matter how many clients are watching this source."""
+        if self.faces_wanted <= 0 or models_error is not None:
+            return
+        if time.time() - self.last_processed_at < PROCESS_INTERVAL:
+            return
+        with self.process_lock:
+            if time.time() - self.last_processed_at < PROCESS_INTERVAL:
+                return
+            self.last_processed_at = time.time()
+            self.detections = process_frame(frame, True, self.tracker, True)
+
+    def get_detections(self):
+        with self.lock:
+            return list(self.detections)
 
     def fps(self):
         cutoff = time.time() - 2.0
@@ -453,7 +537,13 @@ def test_source(config, timeout_s=5.0):
     if live is not None:
         frame, _at = live.get_frame()
         if frame is None:
-            return {"ok": False, "reason": "Camera is in use by the live view — frames not ready yet. Wait a moment or stop the live view.", "width": None, "height": None, "fps": None, "previewFrame": None}
+            # The live view holds the device but nothing arrives: probe
+            # reachability (no second capture) and report the real cause.
+            if config.get("type") == "stream":
+                reason = preflight_stream(str(config.get("url") or ""))
+                if reason:
+                    return {"ok": False, "reason": reason, "width": None, "height": None, "fps": None, "previewFrame": None}
+            return {"ok": False, "reason": "Camera is in use by the live view. No frames yet; wait a moment or stop the live view.", "width": None, "height": None, "fps": None, "previewFrame": None}
         ok_jpg, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
         height, width = frame.shape[:2]
         return {"ok": True, "reason": None, "width": int(width), "height": int(height), "fps": live.fps(), "previewFrame": base64.b64encode(encoded.tobytes()).decode() if ok_jpg else None}
@@ -577,6 +667,18 @@ def fps_now() -> float:
 
 
 # ---- recognition pipeline ----------------------------------------------
+
+def client_view(detections, can_see_identities: bool, diagnostics: bool):
+    """Strip names and tuning data a client's token does not allow."""
+    view = []
+    for d in detections:
+        item = {k: v for k, v in d.items() if k != "match" or diagnostics}
+        if not can_see_identities and item.get("state") == "recognized":
+            item["state"] = "unknown"
+            item["identity"] = None
+        view.append(item)
+    return view
+
 
 def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diagnostics: bool = False):
     faces = detect_faces(frame)
@@ -770,14 +872,15 @@ async def ws_handler(ws):
         return
     if not IDENTITY_SECRET:
         can_see = False
-    tracker = IoUVoteTracker()
     diagnostics = (query.get("diagnostics") or ["0"])[0] == "1" and can_see
+    wants_faces = (query.get("faces") or ["1"])[0] == "1"
     sources.acquire(source_id)
+    source_for_faces = sources.get(source_id)
+    if wants_faces and source_for_faces is not None:
+        source_for_faces.want_faces(True)
     print(f"ws: client connected source={source_id} (identities={'yes' if can_see else 'no'})", flush=True)
     try:
         last_seen_frame = None
-        last_processed_at = 0.0
-        last_detections = []
         while True:
             source = sources.get(source_id)
             if source is None:
@@ -791,11 +894,10 @@ async def ws_handler(ws):
             frame, _at = source.get_frame()
             if frame is not None and frame is not last_seen_frame and models_error is None:
                 last_seen_frame = frame
-                # Face work is expensive on 4K streams: cap its rate and
-                # keep showing the last detections between runs.
-                if time.time() - last_processed_at >= PROCESS_INTERVAL:
-                    last_detections = await asyncio.to_thread(process_frame, frame, can_see, tracker, diagnostics)
-                    last_processed_at = time.time()
+                detections = []
+                if wants_faces:
+                    await asyncio.to_thread(source.maybe_process, frame)
+                    detections = client_view(source.get_detections(), can_see, diagnostics)
                 await ws.send(json.dumps({
                     "type": "frame",
                     "source": source_id,
@@ -804,7 +906,7 @@ async def ws_handler(ws):
                     "cameraOpen": source.is_open(),
                     "fps": round(fps_now(), 1),
                     "frame": frame_b64(frame),
-                    "detections": last_detections,
+                    "detections": detections,
                 }))
             elif frame is None or not source.is_open():
                 await ws.send(json.dumps({
@@ -816,6 +918,9 @@ async def ws_handler(ws):
     except Exception:
         pass
     finally:
+        final_source = sources.get(source_id)
+        if wants_faces and final_source is not None:
+            final_source.want_faces(False)
         sources.release(source_id)
         print("ws: client disconnected", flush=True)
 

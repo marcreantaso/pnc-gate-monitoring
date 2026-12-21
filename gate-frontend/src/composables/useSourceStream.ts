@@ -17,12 +17,13 @@ export function useSourceStream() {
   const detections = ref<FaceDetection[]>([]);
   let socket: WebSocket | null = null;
 
-  async function open(cameraId?: number) {
+  async function open(cameraId?: number, options?: { faces?: boolean }) {
     close();
     message.value = '';
     try {
       const session = await gateApi.getRecognitionToken(cameraId);
-      const ws = new WebSocket(`${session.wsUrl}&token=${encodeURIComponent(session.token)}`);
+      const faces = options?.faces === false ? '0' : '1';
+      const ws = new WebSocket(`${session.wsUrl}&faces=${faces}&token=${encodeURIComponent(session.token)}`);
       socket = ws;
       active.value = true;
       ws.onopen = () => {
