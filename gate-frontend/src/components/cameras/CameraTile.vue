@@ -7,7 +7,7 @@ import FaceLabelOverlay from './FaceLabelOverlay.vue';
 import { extractApiError, gateApi } from '../../services/api';
 import type { CameraRecord } from '../../types';
 
-const props = defineProps<{ camera: CameraRecord; live: boolean }>();
+const props = defineProps<{ camera: CameraRecord; live: boolean; identify?: boolean }>();
 
 const videoRef = ref<HTMLVideoElement | null>(null);
 const error = ref('');
@@ -48,7 +48,7 @@ async function loadStream() {
     notConnected.value = !connected || !streamUrl;
     if (!streamUrl || !videoRef.value) {
       // No camera gateway configured: fall back to gate-vision frames.
-      await stream.open(props.camera.id);
+      await stream.open(props.camera.id, { faces: props.identify !== false });
       return;
     }
     if (videoRef.value.canPlayType('application/vnd.apple.mpegurl')) {
@@ -64,9 +64,13 @@ async function loadStream() {
     }
   } catch (err) {
     error.value = extractApiError(err, 'Failed to load stream.');
-    await stream.open(props.camera.id);
+    await stream.open(props.camera.id, { faces: props.identify !== false });
   }
 }
+
+watch(() => props.identify, () => {
+  if (props.live) void loadStream();
+});
 
 watch(() => props.live, (live) => {
   if (live) void loadStream();

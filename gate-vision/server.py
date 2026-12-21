@@ -332,6 +332,12 @@ class SourceCapture:
         self.stop_event = threading.Event()
         self.thread = None
         self.frame_times = deque(maxlen=300)
+        # One recognition per source, shared by every viewer.
+        self.faces_wanted = 0
+        self.tracker = IoUVoteTracker()
+        self.process_lock = threading.Lock()
+        self.detections = []
+        self.last_processed_at = 0.0
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -355,6 +361,27 @@ class SourceCapture:
 
     def is_open(self):
         return self.latest_frame is not None and (time.time() - self.latest_at) < 3.0
+
+    def want_faces(self, on: bool) -> None:
+        with self.lock:
+            self.faces_wanted = max(0, self.faces_wanted + (1 if on else -1))
+
+    def maybe_process(self, frame) -> None:
+        """Run the face pipeline at most once per PROCESS_INTERVAL,
+        no matter how many clients are watching this source."""
+        if self.faces_wanted <= 0 or models_error is not None:
+            return
+        if time.time() - self.last_processed_at < PROCESS_INTERVAL:
+            return
+        with self.process_lock:
+            if time.time() - self.last_processed_at < PROCESS_INTERVAL:
+                return
+            self.last_processed_at = time.time()
+            self.detections = process_frame(frame, True, self.tracker, True)
+
+    def get_detections(self):
+        with self.lock:
+            return list(self.detections)
 
     def fps(self):
         cutoff = time.time() - 2.0
@@ -641,6 +668,18 @@ def fps_now() -> float:
 
 # ---- recognition pipeline ----------------------------------------------
 
+def client_view(detections, can_see_identities: bool, diagnostics: bool):
+    """Strip names and tuning data a client's token does not allow."""
+    view = []
+    for d in detections:
+        item = {k: v for k, v in d.items() if k != "match" or diagnostics}
+        if not can_see_identities and item.get("state") == "recognized":
+            item["state"] = "unknown"
+            item["identity"] = None
+        view.append(item)
+    return view
+
+
 def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diagnostics: bool = False):
     faces = detect_faces(frame)
     assignments = tracker.update([f["box"] for f in faces])
@@ -833,14 +872,15 @@ async def ws_handler(ws):
         return
     if not IDENTITY_SECRET:
         can_see = False
-    tracker = IoUVoteTracker()
     diagnostics = (query.get("diagnostics") or ["0"])[0] == "1" and can_see
+    wants_faces = (query.get("faces") or ["1"])[0] == "1"
     sources.acquire(source_id)
+    source_for_faces = sources.get(source_id)
+    if wants_faces and source_for_faces is not None:
+        source_for_faces.want_faces(True)
     print(f"ws: client connected source={source_id} (identities={'yes' if can_see else 'no'})", flush=True)
     try:
         last_seen_frame = None
-        last_processed_at = 0.0
-        last_detections = []
         while True:
             source = sources.get(source_id)
             if source is None:
@@ -854,11 +894,10 @@ async def ws_handler(ws):
             frame, _at = source.get_frame()
             if frame is not None and frame is not last_seen_frame and models_error is None:
                 last_seen_frame = frame
-                # Face work is expensive on 4K streams: cap its rate and
-                # keep showing the last detections between runs.
-                if time.time() - last_processed_at >= PROCESS_INTERVAL:
-                    last_detections = await asyncio.to_thread(process_frame, frame, can_see, tracker, diagnostics)
-                    last_processed_at = time.time()
+                detections = []
+                if wants_faces:
+                    await asyncio.to_thread(source.maybe_process, frame)
+                    detections = client_view(source.get_detections(), can_see, diagnostics)
                 await ws.send(json.dumps({
                     "type": "frame",
                     "source": source_id,
@@ -867,7 +906,7 @@ async def ws_handler(ws):
                     "cameraOpen": source.is_open(),
                     "fps": round(fps_now(), 1),
                     "frame": frame_b64(frame),
-                    "detections": last_detections,
+                    "detections": detections,
                 }))
             elif frame is None or not source.is_open():
                 await ws.send(json.dumps({
@@ -879,6 +918,9 @@ async def ws_handler(ws):
     except Exception:
         pass
     finally:
+        final_source = sources.get(source_id)
+        if wants_faces and final_source is not None:
+            final_source.want_faces(False)
         sources.release(source_id)
         print("ws: client disconnected", flush=True)
 

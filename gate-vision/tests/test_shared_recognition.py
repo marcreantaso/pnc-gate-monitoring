@@ -1,0 +1,84 @@
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import server
+
+WEBCAM = {"type": "webcam", "url": None, "webcam_index": 0, "rotation": 0, "mirror": False}
+
+
+@pytest.fixture
+def calls(monkeypatch):
+    counter = {"n": 0}
+
+    def fake_process(frame, can_see, tracker, diagnostics=False):
+        counter["n"] += 1
+        return [{"box": [0, 0, 10, 10], "trackId": 1, "state": "checking", "identity": None}]
+
+    monkeypatch.setattr(server, "process_frame", fake_process)
+    return counter
+
+
+def frame():
+    return np.zeros((480, 640, 3), dtype=np.uint8)
+
+
+def test_no_clients_means_no_processing(calls):
+    source = server.SourceCapture("webcam", WEBCAM)
+    source.maybe_process(frame())
+    assert calls["n"] == 0
+
+
+def test_one_process_per_interval_for_two_clients(calls, monkeypatch):
+    monkeypatch.setattr(server, "PROCESS_INTERVAL", 60.0)
+    source = server.SourceCapture("webcam", WEBCAM)
+    source.want_faces(True)
+    source.want_faces(True)  # two viewers
+
+    source.maybe_process(frame())
+    source.maybe_process(frame())  # same interval: served from the cache
+
+    assert calls["n"] == 1
+    assert source.faces_wanted == 2
+    assert source.get_detections()
+
+
+def test_processing_resumes_after_interval(calls, monkeypatch):
+    monkeypatch.setattr(server, "PROCESS_INTERVAL", 0.01)
+    source = server.SourceCapture("webcam", WEBCAM)
+    source.want_faces(True)
+    source.maybe_process(frame())
+    time.sleep(0.05)
+    source.maybe_process(frame())
+    assert calls["n"] == 2
+
+
+def test_release_stops_interest(calls):
+    source = server.SourceCapture("webcam", WEBCAM)
+    source.want_faces(True)
+    source.want_faces(False)
+    source.maybe_process(frame())
+    assert calls["n"] == 0
+    assert source.faces_wanted == 0
+
+
+def test_client_view_strips_names_and_diagnostics():
+    detections = [{
+        "box": [1, 2, 3, 4], "trackId": 1, "state": "recognized",
+        "identity": {"displayId": "2302510", "name": "Marc", "program": "BSCS"},
+        "match": {"score": 0.9, "margin": 0.5, "second": 0.4},
+    }]
+
+    boxes_only = server.client_view(detections, can_see_identities=False, diagnostics=False)
+    assert boxes_only[0]["state"] == "unknown"
+    assert boxes_only[0]["identity"] is None
+    assert "match" not in boxes_only[0]
+
+    admin = server.client_view(detections, can_see_identities=True, diagnostics=True)
+    assert admin[0]["identity"]["name"] == "Marc"
+    assert admin[0]["match"]["score"] == 0.9
