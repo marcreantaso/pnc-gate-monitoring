@@ -16,6 +16,7 @@ enum SecurityEventType: string
     case FaceEnrolled = 'face.enrolled';
     case FaceDuplicateRejected = 'face.duplicate_rejected';
     case FaceProfilesReset = 'face.profiles_reset';
+    case FaceProfileDeleted = 'face.profile_deleted';
     case FaceProfilesImported = 'face.profiles_imported';
     case StudentsImported = 'students.imported';
     case UserStatusChanged = 'user.status_changed';

@@ -218,6 +218,16 @@ export const gateApi = {
     return data.data;
   },
 
+  async deleteFaceProfile(userId: number): Promise<PersonRecord> {
+    const { data } = await http.delete<{ data: PersonRecord }>(`/api/users/${userId}/face-profile`);
+    return data.data;
+  },
+
+  async resetFaceProfiles(confirmation: string): Promise<{ deleted: number }> {
+    const { data } = await http.post<{ data: { deleted: number } }>('/api/faces/reset', { confirmation });
+    return data.data;
+  },
+
   async getCamerasFeatures(): Promise<{ yoloEnabled: boolean }> {
     const { data } = await http.get<{ data: { yoloEnabled: boolean } }>('/api/cameras/features');
     return data.data;

@@ -258,6 +258,35 @@ class EnrollmentController extends Controller
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
     }
 
+    public function destroyFace(User $user, SecurityLogService $audit, \App\Services\VisionClientService $vision): JsonResponse
+    {
+        $profile = $user->faceProfile;
+        abort_if($profile === null, 404, 'This person has no face profile.');
+        $this->authorize('delete', $profile);
+        $audit->record(SecurityEventType::FaceProfileDeleted, request()->user(), $profile, [
+            'user_id' => $user->id,
+            'samples_count' => $profile->samples_count,
+        ], request());
+        $profile->delete();
+        $vision->reloadGallery();
+
+        return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
+    }
+
+    public function resetFaces(\Illuminate\Http\Request $request, SecurityLogService $audit, \App\Services\VisionClientService $vision): JsonResponse
+    {
+        $this->authorize('viewAny', User::class);
+        $request->validate(['confirmation' => ['required', 'in:RESET']]);
+
+        \Illuminate\Support\Facades\Artisan::call('backup:database');
+        $count = FaceProfile::query()->count();
+        FaceProfile::query()->delete();
+        $audit->record(SecurityEventType::FaceProfilesReset, $request->user(), null, ['deleted' => $count], $request);
+        $vision->reloadGallery();
+
+        return response()->json(['data' => ['deleted' => $count]]);
+    }
+
     /**
      * Block enrolling a face that already matches another student.
      *
