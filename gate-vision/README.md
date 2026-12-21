@@ -72,6 +72,8 @@ the local webcam (`WEBCAM_INDEX`).
 | Temporal voting | 3 of last 5 checks | holds until another identity wins 3 in a row | Never show a one-frame guess |
 | Output states | Checking / Unknown / identity | identity only when the token allows it | ID number, name, program |
 
+Stream rate: `STREAM_FPS` (default 15) sets how often frames are sent per client; face processing is capped separately by `FACE_PROCESS_INTERVAL` (default 5 fps).
+
 Thresholds live in `config/gate.php` / `.env` (`FACE_COSINE_THRESHOLD`,
 `FACE_MARGIN`) and in `matcher.py` defaults. Diagnostics (cosine, margin,
 quality values) are sent only for admin sessions with `diagnostics=1`.

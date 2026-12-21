@@ -643,6 +643,7 @@ encoded_lock = threading.Lock()
 encoded_frame = None
 encoded_b64 = None
 PROCESS_INTERVAL = float(os.environ.get("FACE_PROCESS_INTERVAL", "0.2"))
+STREAM_FPS = max(1.0, float(os.environ.get("STREAM_FPS", "15")))
 
 
 def frame_b64(frame):
@@ -879,6 +880,7 @@ async def ws_handler(ws):
     if wants_faces and source_for_faces is not None:
         source_for_faces.want_faces(True)
     print(f"ws: client connected source={source_id} (identities={'yes' if can_see else 'no'})", flush=True)
+    process_task = None
     try:
         last_seen_frame = None
         while True:
@@ -896,7 +898,10 @@ async def ws_handler(ws):
                 last_seen_frame = frame
                 detections = []
                 if wants_faces:
-                    await asyncio.to_thread(source.maybe_process, frame)
+                    # Never let face work slow the video: run it in the
+                    # background and keep sending the latest detections.
+                    if process_task is None or process_task.done():
+                        process_task = asyncio.create_task(asyncio.to_thread(source.maybe_process, frame))
                     detections = client_view(source.get_detections(), can_see, diagnostics)
                 await ws.send(json.dumps({
                     "type": "frame",
@@ -914,7 +919,7 @@ async def ws_handler(ws):
                     "message": "Camera offline — waiting for frames…",
                     "detections": [],
                 }))
-            await asyncio.sleep(0.12)
+            await asyncio.sleep(1.0 / STREAM_FPS)
     except Exception:
         pass
     finally:
