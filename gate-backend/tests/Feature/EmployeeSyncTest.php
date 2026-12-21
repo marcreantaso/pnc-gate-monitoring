@@ -12,8 +12,9 @@ function syncVec(int $seed = 1): array
 beforeEach(function () {
     $this->dir = sys_get_temp_dir().'/sync-'.uniqid();
     mkdir($this->dir.'/EMP001', 0777, true);
-    file_put_contents($this->dir.'/EMP001/a.jpg', 'jpeg-a');
-    file_put_contents($this->dir.'/EMP001/b.jpg', 'jpeg-b');
+    // Real JPEG magic bytes: sync validates signatures, not just extensions.
+    file_put_contents($this->dir.'/EMP001/a.jpg', "\xFF\xD8\xFF\xE0jpeg-a");
+    file_put_contents($this->dir.'/EMP001/b.jpg', "\xFF\xD8\xFF\xE0jpeg-b");
     file_put_contents($this->dir.'/EMP001/notes.txt', 'not an image');
     $this->csv = $this->dir.'/employees.csv';
     file_put_contents($this->csv, "employee_id,name,image_path\nEMP001,Kb Trinidad,employee_pics/EMP001/a.jpg\nEMP002,Other Person,employee_pics/EMP002/x.jpg\n");

@@ -6,6 +6,7 @@ use App\Enums\SecurityEventType;
 use App\Models\FaceProfile;
 use App\Models\Presence;
 use App\Models\User;
+use App\Services\EnrollmentImageValidator;
 use App\Services\FaceMatchService;
 use App\Services\SecurityLogService;
 use App\Services\SettingsService;
@@ -25,7 +26,7 @@ class SyncEmployees extends Command
 
     private const EXTENSIONS = ['jpg', 'jpeg', 'png'];
 
-    public function handle(SettingsService $settings, SecurityLogService $audit, VisionClientService $vision): int
+    public function handle(SettingsService $settings, SecurityLogService $audit, VisionClientService $vision, EnrollmentImageValidator $images): int
     {
         $rows = $this->readCsv((string) $this->argument('csv'));
         if ($rows === null) {
@@ -56,7 +57,7 @@ class SyncEmployees extends Command
                 $report[] = [$employeeId, $name, 'note', "folder '".basename($folder)."' differs from the ID; used after O/0 normalization"];
             }
 
-            [$embeddings, $ignored] = $this->embedFolder($folder, $vision);
+            [$embeddings, $ignored] = $this->embedFolder($folder, $vision, $images);
             if ($embeddings === []) {
                 $report[] = [$employeeId, $name, 'skipped', 'no usable face photo'.($ignored ? '; ignored: '.implode(', ', $ignored) : '')];
                 $skipped++;
@@ -168,7 +169,7 @@ class SyncEmployees extends Command
     }
 
     /** @return array{0: array<int, array<int, float>>, 1: array<int, string>} */
-    private function embedFolder(string $folder, VisionClientService $vision): array
+    private function embedFolder(string $folder, VisionClientService $vision, EnrollmentImageValidator $images): array
     {
         $embeddings = [];
         $ignored = [];
@@ -181,7 +182,19 @@ class SyncEmployees extends Command
                 $ignored[] = basename($file);
                 continue;
             }
-            $embedded = $vision->embedJpeg((string) file_get_contents($file));
+            $bytes = @file_get_contents($file);
+            if ($bytes === false) {
+                $ignored[] = basename($file).' (unreadable)';
+                continue;
+            }
+            // Signature decides, not the extension: HEIF bytes renamed to
+            // .jpg (or PNG bytes with a .jpg name) never reach the matcher.
+            $rejection = $images->rejectionReason($bytes, $extension);
+            if ($rejection !== null) {
+                $ignored[] = basename($file)." (signature: {$rejection})";
+                continue;
+            }
+            $embedded = $vision->embedJpeg($bytes);
             if (!$embedded['ok'] || $embedded['embedding'] === null) {
                 $ignored[] = basename($file).' ('.$embedded['reason'].')';
                 continue;

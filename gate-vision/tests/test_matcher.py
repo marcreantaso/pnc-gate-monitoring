@@ -101,6 +101,28 @@ def test_assess_quality_on_synthetic_frame():
     assert quality["outsideFrame"] is True
 
 
+def test_embed_jpeg_rejects_zero_or_multiple_faces(monkeypatch):
+    import cv2
+    import server  # noqa: PLC0415
+
+    rng = np.random.default_rng(11)
+    frame = rng.integers(80, 180, size=(120, 120, 3), dtype=np.uint8)
+    ok_enc, buf = cv2.imencode(".jpg", frame)
+    assert ok_enc
+    face = {"box": [10, 10, 100, 100], "score": 0.9,
+            "landmarks": [[40, 40], [80, 42], [60, 60], [45, 85], [75, 85]]}
+
+    monkeypatch.setattr(server, "detect_faces", lambda _frame: [])
+    ok, embedding, quality, reason = server.embed_jpeg(buf.tobytes())
+    assert ok is False and embedding is None and quality["reasonCode"] == "no_face_detected"
+
+    monkeypatch.setattr(server, "detect_faces", lambda _frame: [face, face])
+    ok, embedding, quality, reason = server.embed_jpeg(buf.tobytes())
+    assert ok is False and embedding is None
+    assert quality == {"reasonCode": "multiple_faces_detected", "faceCount": 2}
+    assert "Multiple faces" in reason
+
+
 def test_frontal_ok():
     level = [[30, 40], [70, 42], [50, 60], [35, 85], [65, 85]]
     tilted = [[30, 40], [70, 20], [50, 60], [35, 85], [65, 85]]

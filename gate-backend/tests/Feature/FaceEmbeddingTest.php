@@ -174,6 +174,30 @@ it('rejects enrollment frames the vision service cannot use', function () {
     ], ['Accept' => 'application/json'])->assertUnprocessable();
 });
 
+it('rejects HEIF content uploaded as a .jpg enrollment frame', function () {
+    $other = makeStudent('2026-0007', 'Heif Student', null);
+    $other->faceProfile->delete();
+
+    Http::fake(['*8766/embed' => Http::response([
+        'ok' => true,
+        'embedding' => faceVec(3),
+        'quality' => [],
+        'reason' => null,
+    ], 200)]);
+
+    $path = tempnam(sys_get_temp_dir(), 'heif').'.jpg';
+    file_put_contents($path, str_repeat("\0", 4).'ftypheic'.str_repeat('c', 64));
+    $frame = new UploadedFile($path, 'frame.jpg', 'image/jpeg', null, true);
+
+    $this->post('/api/users/'.$other->id.'/face-profile', [
+        'consented' => '1',
+        'frame' => $frame,
+    ], ['Accept' => 'application/json'])->assertUnprocessable();
+
+    expect($other->fresh()->faceProfile)->toBeNull();
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/embed'));
+});
+
 it('only admins may view identities on the camera recognition stream', function () {
     $policy = new CameraPolicy;
 

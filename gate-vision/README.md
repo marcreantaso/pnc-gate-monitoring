@@ -45,8 +45,10 @@ From the [OpenCV Zoo](https://github.com/opencv/opencv_zoo), placed in
   Missing model files → `status: "degraded"` with `modelsError` set
   (readable failure state, no crash).
 - `POST /embed` — raw JPEG body in; `{ok, embedding, quality, reason}` out.
-  Quality gates run first; every rejection carries a measured reason and a
-  machine-readable `quality.reasonCode` (`no_face_detected`, `too_small`,
+  Quality gates run first; zero faces and multiple faces both reject (the
+  intended person must be the only face). Every rejection carries a measured
+  reason and a
+  machine-readable `quality.reasonCode` (`no_face_detected`, `multiple_faces_detected`, `too_small`,
   `blurry`, `too_dark`, `not_frontal`, `partially_obstructed`,
   `partially_outside_frame`, `low_detector_confidence`, or `acceptable`).
 - `WS /stream?token=<laravel-token>` — each message carries the frame

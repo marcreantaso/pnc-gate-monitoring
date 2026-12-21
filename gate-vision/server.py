@@ -167,7 +167,8 @@ def assess_quality(frame, face):
 
 
 def embed_jpeg(data: bytes):
-    """Returns (ok, embedding|None, quality dict, reason|None) for the best face."""
+    """Returns (ok, embedding|None, quality dict, reason|None) for the
+    single face in an enrollment image. Zero or multiple faces reject."""
     if models_error:
         return False, None, {}, models_error
     frame = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
@@ -181,7 +182,11 @@ def embed_jpeg(data: bytes):
         return False, None, {}, f"Face detection failed: {exc}"
     if not faces:
         return False, None, {"reasonCode": "no_face_detected"}, "No face detected. Center face in frame."
-    face = max(faces, key=lambda f: f["box"][2] * f["box"][3])
+    if len(faces) > 1:
+        # Enrollment only: the intended person must be the only face.
+        # Silently picking the largest face could enroll a bystander.
+        return False, None, {"reasonCode": "multiple_faces_detected", "faceCount": len(faces)}, "Multiple faces detected — only the enrolled person should be in frame."
+    face = faces[0]
     ok, reason, quality = assess_quality(frame, face)
     if not ok:
         return False, None, quality, reason
