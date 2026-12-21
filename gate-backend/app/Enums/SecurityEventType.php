@@ -14,6 +14,8 @@ enum SecurityEventType: string
     case CredentialCreated = 'credential.created';
     case CredentialToggled = 'credential.toggled';
     case FaceEnrolled = 'face.enrolled';
+    case FaceDuplicateRejected = 'face.duplicate_rejected';
+    case FaceProfilesReset = 'face.profiles_reset';
     case StudentsImported = 'students.imported';
     case UserStatusChanged = 'user.status_changed';
     case CredentialRevoked = 'credential.revoked';
