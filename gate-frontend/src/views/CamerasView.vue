@@ -37,6 +37,25 @@ const sourceType = ref<'webcam' | 'stream'>('webcam');
 const rotation = ref(0);
 const mirror = ref(false);
 const testBusy = ref(false);
+const formOpen = ref(false);
+
+function resetForm() {
+  editingId.value = null;
+  name.value = '';
+  rtspUrl.value = '';
+  streamKey.value = '';
+  testResult.value = null;
+}
+
+function openAddForm() {
+  resetForm();
+  formOpen.value = true;
+}
+
+function closeForm() {
+  formOpen.value = false;
+  resetForm();
+}
 const testResult = ref<import('../types').SourceTestResult | null>(null);
 
 async function testConnection() {
@@ -207,6 +226,7 @@ async function loadSnapshot(event: CameraEventRecord) {
 }
 
 function startEdit(camera: CameraRecord) {
+  formOpen.value = true;
   editingId.value = camera.id;
   name.value = camera.name;
   gateId.value = camera.gateId;
@@ -245,10 +265,7 @@ async function submit() {
   try {
     if (editingId.value) await gateApi.updateCamera(editingId.value, payload);
     else await gateApi.createCamera(payload);
-    editingId.value = null;
-    name.value = '';
-    rtspUrl.value = '';
-    streamKey.value = '';
+    closeForm();
     await refresh();
   } catch (err) {
     error.value = extractApiError(err, 'Failed to save camera.');
@@ -372,7 +389,13 @@ onUnmounted(() => {
       <p v-else class="text-xs text-[var(--text-muted)]">No recognition session. Faces are only labelled after verification; unrecognized faces show “Unknown”.</p>
     </section>
 
-    <form class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3 max-w-xl" @submit.prevent="submit">
+    <div v-if="!formOpen">
+      <button type="button" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer" @click="openAddForm">
+        Add Camera
+      </button>
+    </div>
+
+    <form v-if="formOpen" class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3 max-w-xl" @submit.prevent="submit">
       <h2 class="text-sm font-bold text-[var(--brand-300)]">{{ editingId ? 'Edit Camera' : 'Add Camera' }}</h2>
       <input v-model="name" placeholder="Name" required class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]" />
       <select v-model.number="gateId" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)] focus:border-[var(--brand-500)]">
@@ -404,6 +427,7 @@ onUnmounted(() => {
             {{ testResult.ok ? `Connected: ${testResult.width}×${testResult.height} @ ${testResult.fps ?? '?'} fps` : `Failed: ${testResult.reason}` }}
           </p>
           <img v-if="testResult.previewFrame" :src="`data:image/jpeg;base64,${testResult.previewFrame}`" alt="Test preview" class="w-full rounded-[var(--radius-input)] border border-[var(--border)]" />
+          <p v-if="testResult.previewFrame" class="text-[11px] text-[var(--text-muted)]">Test frame (still image)</p>
         </div>
       </div>
       <input v-model="streamKey" placeholder="Gateway stream key" required class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]" />
@@ -416,9 +440,14 @@ onUnmounted(() => {
       <label class="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer">
         <input v-model="enabled" type="checkbox" class="accent-[var(--brand-500)]" /> Enabled
       </label>
-      <button type="submit" :disabled="busy" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50">
-        {{ editingId ? 'Save Camera' : 'Add Camera' }}
-      </button>
+      <div class="flex gap-2">
+        <button type="submit" :disabled="busy" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50">
+          {{ editingId ? 'Save Camera' : 'Add Camera' }}
+        </button>
+        <button type="button" :disabled="busy" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer" @click="closeForm">
+          Cancel
+        </button>
+      </div>
     </form>
 
     <section v-if="yoloEnabled" class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2">
