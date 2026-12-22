@@ -723,7 +723,9 @@ processed_times = deque(maxlen=240)
 def refresh_gallery():
     global gallery
     fetched = fetch_gallery()
-    if fetched:
+    # None = fetch failed/invalid: keep the previous gallery. An empty
+    # dict is a successful empty gallery and must clear recognition.
+    if fetched is not None:
         with gallery_lock:
             gallery = fetched
 
