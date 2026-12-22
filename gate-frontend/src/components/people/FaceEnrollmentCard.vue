@@ -19,6 +19,8 @@ const {
 } = useEnrollmentStream();
 
 const consentChecked = ref(Boolean(props.person.faceProfile.consentedAt));
+const checklistOpen = ref(false);
+const passedChecks = computed(() => checks.value.filter((c) => c.ok === true).length);
 const poses = ref<string[]>([]);
 const note = ref('');
 
@@ -94,7 +96,7 @@ void loadCameras();
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-2">
+        <div v-if="poses.length" class="grid grid-cols-3 gap-2">
           <div v-for="(label, i) in poseLabels" :key="label" class="relative overflow-hidden rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)]">
             <img v-if="poses[i]" :src="poses[i]" :alt="`${label} pose`" class="h-14 w-full object-cover" />
             <div v-else class="flex h-14 items-center justify-center text-[10px] text-[var(--text-muted)]">No photo</div>
@@ -130,8 +132,11 @@ void loadCameras();
         </div>
 
         <div class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
-          <h3 class="mb-2 text-[11px] font-bold text-[var(--text)]">Biometric Enrollment Quality Checklist</h3>
-          <ul class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px]">
+          <button type="button" class="flex w-full items-center justify-between text-left cursor-pointer" @click="checklistOpen = !checklistOpen">
+            <span class="text-[11px] font-bold text-[var(--text)]">Quality</span>
+            <span class="font-mono-tabular text-[10px] text-[var(--text-muted)]">{{ passedChecks }}/{{ checks.length }} {{ checklistOpen ? 'Hide' : 'Details' }}</span>
+          </button>
+          <ul v-if="checklistOpen" class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px]">
             <li v-for="check in checks" :key="check.label" class="flex items-center gap-1.5" :title="check.detail">
               <span :class="['font-bold', check.ok === true ? 'text-[var(--success)]' : check.ok === false ? 'text-[var(--danger)]' : 'text-[var(--text-muted)]']">
                 {{ check.ok === true ? '✓' : check.ok === false ? '✗' : '○' }}
@@ -142,7 +147,7 @@ void loadCameras();
         </div>
 
         <label class="flex items-center justify-between gap-3 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[10px] text-[var(--text)] cursor-pointer">
-          <span>Biometric Consent &amp; Data Privacy Agreement Signed</span>
+          <span title="Biometric Consent and Data Privacy Agreement Signed">Consent signed</span>
           <span class="relative inline-flex h-4 w-8 shrink-0 items-center rounded-full transition-colors" :class="consentChecked ? 'bg-[var(--brand-500)]' : 'bg-[var(--border)]'">
             <input v-model="consentChecked" type="checkbox" class="peer sr-only" />
             <span class="absolute h-3 w-3 rounded-full bg-white transition-transform" :class="consentChecked ? 'translate-x-4' : 'translate-x-0.5'" />

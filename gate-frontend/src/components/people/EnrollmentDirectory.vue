@@ -100,9 +100,8 @@ function rangeLabel() {
           </span>
         </div>
         <p class="mt-0.5 truncate text-xs font-mono-tabular text-[var(--text-muted)]">
-          ID: {{ u.displayId }} · {{ [u.program, u.yearLevel].filter(Boolean).join(' ') || u.department }}
+          ID: {{ u.displayId }} · {{ [u.program, u.yearLevel, u.department].filter(Boolean).join(' · ') }}
         </p>
-        <p class="truncate font-mono-tabular text-[11px] text-[var(--text-muted)]">{{ u.department }}</p>
       </button>
     </div>
 
