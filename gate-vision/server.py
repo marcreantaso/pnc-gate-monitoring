@@ -812,6 +812,22 @@ def client_view(detections, can_see_identities: bool, diagnostics: bool):
     return view
 
 
+def _identity_for(uid):
+    """Public identity payload for a confirmed track, or None when the
+    gallery has no such user (caller then falls back to Unknown)."""
+    if uid is None:
+        return None
+    info = gallery_info(uid)
+    if not info:
+        return None
+    return {
+        "displayId": info.get("display_id"),
+        "name": info.get("full_name"),
+        "program": info.get("program"),
+        "department": info.get("department"),
+    }
+
+
 def _dedupe_same_identity(detections, tracker):
     """One person cannot appear twice in a frame: when two tracks confirm
     the same identity, only the higher-similarity track keeps the label;
@@ -889,20 +905,9 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
             # is recorded, so since_check keeps growing and this track
             # wins priority in a later cycle.
         state, uid = tracker.state(track_id)
-        identity = None
-        if state == "recognized" and can_see_identities:
-            info = gallery_info(uid)
-            if info:
-                identity = {
-                    "displayId": info.get("display_id"),
-                    "name": info.get("full_name"),
-                    "program": info.get("program"),
-                    "department": info.get("department"),
-                }
-            else:
-                state = "unknown"
-        elif state == "recognized" and not can_see_identities:
-            state = "unknown"  # boxes only for roles without identity permission
+        identity = _identity_for(uid) if can_see_identities else None
+        if state == "recognized" and identity is None:
+            state = "unknown"  # no gallery entry or no identity permission
         entry = {
             "box": [round(v, 1) for v in face["box"]],
             "trackId": track_id,
@@ -922,14 +927,8 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
     # Tracks kept alive by Kalman prediction across 1-2 missed detections.
     for track_id, box in tracker.coasted():
         state, uid = tracker.state(track_id)
-        identity = None
-        if state == "recognized" and can_see_identities:
-            info = gallery_info(uid)
-            if info:
-                identity = {"displayId": info.get("display_id"), "name": info.get("full_name"), "program": info.get("program"), "department": info.get("department")}
-            else:
-                state = "unknown"
-        elif state == "recognized" and not can_see_identities:
+        identity = _identity_for(uid) if can_see_identities else None
+        if state == "recognized" and identity is None:
             state = "unknown"
         detections.append({"box": [round(v, 1) for v in box], "trackId": track_id, "state": state, "identity": identity, "coasted": True})
 
