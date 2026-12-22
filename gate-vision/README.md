@@ -45,8 +45,12 @@ From the [OpenCV Zoo](https://github.com/opencv/opencv_zoo), placed in
   Missing model files → `status: "degraded"` with `modelsError` set
   (readable failure state, no crash).
 - `POST /embed` — raw JPEG body in; `{ok, embedding, quality, reason}` out.
-  Quality gates run first (min face width 80px, sharpness, frontal pose);
-  failures return `ok: false` with a readable reason.
+  Quality gates run first; zero faces and multiple faces both reject (the
+  intended person must be the only face). Every rejection carries a measured
+  reason and a
+  machine-readable `quality.reasonCode` (`no_face_detected`, `multiple_faces_detected`, `too_small`,
+  `blurry`, `too_dark`, `not_frontal`, `partially_obstructed`,
+  `partially_outside_frame`, `low_detector_confidence`, or `acceptable`).
 - `WS /stream?token=<laravel-token>` — each message carries the frame
   (base64 JPEG) **together with** its detections
   (`{box, trackId, state: checking|unknown|recognized, identity}`), so
@@ -65,7 +69,7 @@ the local webcam (`WEBCAM_INDEX`).
 |---|---|---|---|
 | Capture | `cv2.VideoCapture` | `CAP_V4L2` webcam, `CAP_FFMPEG` stream, `BUFFERSIZE 1`, latest frame only, width capped 960 | Never decode stale frames |
 | Detection | `cv2.FaceDetectorYN` (YuNet) | score 0.6, NMS 0.3, topK 5000, `setInputSize` per frame size (locked) | Locate faces |
-| Quality gate | `cv2.Laplacian`, landmarks, HSV | face width >= 80 px, sharpness >= 30, frontal pose, brightness (HSV V mean) >= 40 | Reject unusable faces with a measured reason |
+| Quality gate | `cv2.Laplacian`, landmarks, HSV | face width and height >= 80 px, sharpness >= 30, frontal pose, brightness (HSV V mean) >= 40, detection score >= 0.6, face fully in frame, all landmarks inside the box; contrast and pose (yaw/roll proxies) recorded for diagnostics | Reject unusable faces with a measured reason code |
 | Alignment + embedding | `FaceRecognizerSF` | `alignCrop` then `feature`, L2 normalized | 128-dim SFace descriptor |
 | Matching | cosine similarity | threshold 0.45, margin 0.08 (margin skipped with one enrolled student) | Identify only when certain |
 | Tracking | IoU association + `cv2.KalmanFilter` | constant velocity, IoU 0.3, coasts through 2 missed detections | Stable boxes, survive brief misses |
@@ -111,7 +115,13 @@ for one device. Sources are opened server-to-server by Laravel:
 
 ```bash
 .venv/bin/python -m pytest tests/ -q
-python3 ../scripts/evaluate.py --enroll <dir> --test <dir>   # FAR/FRR per threshold; no claim without this table
+MODELS_DIR=<models> .venv/bin/python ../scripts/evaluate.py --enroll <dir> --test <dir> \
+  [--gallery-mode centroid|max] [--meta tags.csv] [--json-out results.json]
+# Full production pipeline (decode -> detect -> quality -> embed -> threshold+margin);
+# counts every failure and prints detection recall, FAR/FPIR, FNIR, rank-1,
+# unknown rate, confusion matrix and a threshold x margin sweep.
+# Calibration claims require independent labeled CCTV images from a
+# different session than enrollment — smoke/derived images prove nothing.
 ```
 
 - YuNet model: **MIT** (OpenCV Zoo). SFace model: **Apache-2.0** (OpenCV Zoo).

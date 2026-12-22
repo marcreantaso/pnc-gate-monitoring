@@ -193,16 +193,24 @@ class EnrollmentController extends Controller
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
     }
 
-    public function enrollFace(EnrollFaceRequest $request, User $user, SecurityLogService $audit, \App\Services\VisionClientService $vision): JsonResponse
+    public function enrollFace(EnrollFaceRequest $request, User $user, SecurityLogService $audit, \App\Services\VisionClientService $vision, \App\Services\EnrollmentImageValidator $images): JsonResponse
     {
         $this->authorize('update', new FaceProfile);
         $profile = FaceProfile::firstOrNew(['user_id' => $user->id]);
         $count = (int) ($profile->samples_count ?? 0);
+        $enrollmentQuality = null;
 
         if ($request->hasFile('frame')) {
             // Primary path: frame → vision service (server-to-server) → embedding.
+            $frameBytes = (string) file_get_contents($request->file('frame')->getRealPath());
+            // Signature decides, not the uploaded filename: HEIF content
+            // renamed to .jpg is rejected here with a readable reason.
+            $rejection = $images->rejectionReason($frameBytes, $request->file('frame')->getClientOriginalExtension());
+            if ($rejection !== null) {
+                throw ValidationException::withMessages(['frame' => 'Enrollment image rejected: '.$rejection.'.']);
+            }
             try {
-                $embedded = $vision->embedJpeg((string) file_get_contents($request->file('frame')->getRealPath()));
+                $embedded = $vision->embedJpeg($frameBytes);
             } catch (\RuntimeException $e) {
                 throw ValidationException::withMessages(['frame' => $e->getMessage()]);
             }
@@ -210,6 +218,7 @@ class EnrollmentController extends Controller
                 throw ValidationException::withMessages(['frame' => $embedded['reason'] ?? 'No usable face found in the frame.']);
             }
             $incoming = $embedded['embedding'];
+            $enrollmentQuality = $embedded['quality'] ?? [];
             $this->assertNotDuplicate($incoming, $user->id, $audit);
 
             $model = (string) config('gate.face.model');
@@ -253,9 +262,39 @@ class EnrollmentController extends Controller
             'user_id' => $user->id,
             'samples_count' => $profile->samples_count,
             'model' => $profile->model,
+            'quality' => $enrollmentQuality,
         ], $request);
 
         return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
+    }
+
+    public function destroyFace(User $user, SecurityLogService $audit, \App\Services\VisionClientService $vision): JsonResponse
+    {
+        $profile = $user->faceProfile;
+        abort_if($profile === null, 404, 'This person has no face profile.');
+        $this->authorize('delete', $profile);
+        $audit->record(SecurityEventType::FaceProfileDeleted, request()->user(), $profile, [
+            'user_id' => $user->id,
+            'samples_count' => $profile->samples_count,
+        ], request());
+        $profile->delete();
+        $vision->reloadGallery();
+
+        return response()->json(['data' => new UserResource($user->load(['credentials', 'faceProfile', 'presence']))]);
+    }
+
+    public function resetFaces(\Illuminate\Http\Request $request, SecurityLogService $audit, \App\Services\VisionClientService $vision): JsonResponse
+    {
+        $this->authorize('viewAny', User::class);
+        $request->validate(['confirmation' => ['required', 'in:RESET']]);
+
+        \Illuminate\Support\Facades\Artisan::call('backup:database');
+        $count = FaceProfile::query()->count();
+        FaceProfile::query()->delete();
+        $audit->record(SecurityEventType::FaceProfilesReset, $request->user(), null, ['deleted' => $count], $request);
+        $vision->reloadGallery();
+
+        return response()->json(['data' => ['deleted' => $count]]);
     }
 
     /**

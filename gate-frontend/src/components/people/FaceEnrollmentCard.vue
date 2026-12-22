@@ -3,6 +3,7 @@ import { Camera, Settings, Trash2 } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import FaceLabelOverlay from '../cameras/FaceLabelOverlay.vue';
+import FaceProfileActions from './FaceProfileActions.vue';
 import { useEnrollmentStream } from '../../composables/useEnrollmentStream';
 import { useEnrollmentStore } from '../../stores/enrollment';
 import type { PersonRecord } from '../../types';
@@ -168,6 +169,8 @@ void loadCameras();
             Complete Enrollment
           </button>
         </div>
+
+        <FaceProfileActions :person="person" />
       </div>
     </div>
   </section>

@@ -118,6 +118,38 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     }
   }
 
+  const faceBusy = ref(false);
+
+  async function deleteFaceProfile(userId: number): Promise<boolean> {
+    faceBusy.value = true;
+    error.value = '';
+    try {
+      const updated = await gateApi.deleteFaceProfile(userId);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+      return true;
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to delete face profile.');
+      return false;
+    } finally {
+      faceBusy.value = false;
+    }
+  }
+
+  async function resetFaceProfiles(): Promise<number | null> {
+    faceBusy.value = true;
+    error.value = '';
+    try {
+      const { deleted } = await gateApi.resetFaceProfiles('RESET');
+      await fetchUsers(1);
+      return deleted;
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to reset face profiles.');
+      return null;
+    } finally {
+      faceBusy.value = false;
+    }
+  }
+
   async function toggleStatus(userId: number) {
     error.value = '';
     try {
@@ -191,6 +223,9 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
 
   return {
     filters,
+    faceBusy,
+    deleteFaceProfile,
+    resetFaceProfiles,
     credentialBusyId,
     archiveCredential,
     deleteCredential,
