@@ -152,3 +152,15 @@ it('stores per-camera recognition settings and forwards them to the vision servi
         'detect_width' => 100,
     ]))->assertUnprocessable()->assertJsonValidationErrors('detect_width');
 });
+
+it('rejects ROI rectangles outside the image or with non-positive size', function () {
+    $this->postJson('/api/cameras', cameraPayload([
+        'gateway_stream_key' => 'roi-outside',
+        'recognition_config' => ['roi' => ['x' => 0.8, 'y' => 0.0, 'w' => 0.5, 'h' => 1.0]],
+    ]))->assertUnprocessable()->assertJsonValidationErrors('recognition_config.roi');
+
+    $this->postJson('/api/cameras', cameraPayload([
+        'gateway_stream_key' => 'roi-zero',
+        'recognition_config' => ['roi' => ['x' => 0.0, 'y' => 0.0, 'w' => 0, 'h' => 1.0]],
+    ]))->assertUnprocessable()->assertJsonValidationErrors('recognition_config.roi');
+});

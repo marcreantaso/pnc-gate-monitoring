@@ -49,4 +49,24 @@ class CameraRequest extends FormRequest
             'recognition_config.min_brightness' => ['nullable', 'numeric', 'between:0,255'],
         ];
     }
+
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            $roi = $this->input('recognition_config.roi');
+            if (!is_array($roi)) {
+                return;
+            }
+            $x = (float) ($roi['x'] ?? 0);
+            $y = (float) ($roi['y'] ?? 0);
+            $w = (float) ($roi['w'] ?? 0);
+            $h = (float) ($roi['h'] ?? 0);
+            if ($w <= 0 || $h <= 0) {
+                $validator->errors()->add('recognition_config.roi', 'ROI width and height must be positive.');
+            }
+            if ($x + $w > 1.0 || $y + $h > 1.0) {
+                $validator->errors()->add('recognition_config.roi', 'ROI must lie entirely inside the image (x+w and y+h must not exceed 1).');
+            }
+        });
+    }
 }

@@ -824,10 +824,15 @@ def _dedupe_same_identity(detections, tracker):
     for entries in by_uid.values():
         if len(entries) < 2:
             continue
-        def score_of(entry):
+        def keeper_key(entry):
+            # Higher similarity wins; on a tie the track with the longer
+            # confirmation history (more checks) is the established one.
             track = tracker.tracks.get(entry.get("trackId"))
-            return track.last_score if track is not None and track.last_score is not None else -1.0
-        keeper = max(entries, key=score_of)
+            if track is None:
+                return (-1.0, 0)
+            score = track.last_score if track.last_score is not None else -1.0
+            return (score, getattr(track, "checks", 0))
+        keeper = max(entries, key=keeper_key)
         for entry in entries:
             if entry is not keeper:
                 entry["state"] = "checking"

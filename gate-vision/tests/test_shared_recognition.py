@@ -213,3 +213,37 @@ def test_quality_rejection_does_not_consume_embedding_slot(monkeypatch):
     assert sorted(embedded) == [150, 300, 450]
     assert tracker.metrics["embeddings"] == 3
     assert tracker.metrics["quality_rejected"] == 1
+
+
+def test_dedupe_keeper_prefers_history_on_score_tie():
+    from types import SimpleNamespace
+
+    tracker = SimpleNamespace(tracks={
+        1: SimpleNamespace(last_score=0.9, checks=3),
+        2: SimpleNamespace(last_score=0.9, checks=9),
+    })
+    identity = {"displayId": "A1", "name": "Alice", "program": "BSCS", "department": "CCS"}
+    detections = [
+        {"box": [0, 0, 100, 100], "trackId": 1, "state": "recognized", "identity": dict(identity)},
+        {"box": [5, 5, 100, 100], "trackId": 2, "state": "recognized", "identity": dict(identity)},
+    ]
+    server._dedupe_same_identity(detections, tracker)
+    assert detections[0]["state"] == "checking" and detections[0]["identity"] is None
+    assert detections[1]["state"] == "recognized"
+
+
+def test_dedupe_keeper_prefers_higher_score_over_history():
+    from types import SimpleNamespace
+
+    tracker = SimpleNamespace(tracks={
+        1: SimpleNamespace(last_score=0.95, checks=3),
+        2: SimpleNamespace(last_score=0.80, checks=9),
+    })
+    identity = {"displayId": "A1", "name": "Alice", "program": None, "department": None}
+    detections = [
+        {"box": [0, 0, 100, 100], "trackId": 1, "state": "recognized", "identity": dict(identity)},
+        {"box": [300, 0, 100, 100], "trackId": 2, "state": "recognized", "identity": dict(identity)},
+    ]
+    server._dedupe_same_identity(detections, tracker)
+    assert detections[0]["state"] == "recognized"
+    assert detections[1]["state"] == "checking"
