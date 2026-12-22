@@ -115,7 +115,13 @@ for one device. Sources are opened server-to-server by Laravel:
 
 ```bash
 .venv/bin/python -m pytest tests/ -q
-python3 ../scripts/evaluate.py --enroll <dir> --test <dir>   # FAR/FRR per threshold; no claim without this table
+MODELS_DIR=<models> .venv/bin/python ../scripts/evaluate.py --enroll <dir> --test <dir> \
+  [--gallery-mode centroid|max] [--meta tags.csv] [--json-out results.json]
+# Full production pipeline (decode -> detect -> quality -> embed -> threshold+margin);
+# counts every failure and prints detection recall, FAR/FPIR, FNIR, rank-1,
+# unknown rate, confusion matrix and a threshold x margin sweep.
+# Calibration claims require independent labeled CCTV images from a
+# different session than enrollment — smoke/derived images prove nothing.
 ```
 
 - YuNet model: **MIT** (OpenCV Zoo). SFace model: **Apache-2.0** (OpenCV Zoo).
