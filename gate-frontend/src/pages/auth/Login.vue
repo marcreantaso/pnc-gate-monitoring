@@ -32,7 +32,7 @@ async function submit() {
     </template>
 
     <form class="flex flex-col" @submit.prevent="submit">
-      <div class="mb-5 rounded-lg bg-[var(--logo-surface)] px-2 py-1.5">
+      <div class="mx-auto mb-5 w-full max-w-[320px] rounded-lg border border-[var(--border)] bg-[var(--logo-surface)] px-4 py-3">
         <img
           :src="`${base}${resolvedTheme === 'light' ? 'images/uc-logo-light.png' : 'images/uc-logo.png'}`"
           alt="University of Cabuyao"

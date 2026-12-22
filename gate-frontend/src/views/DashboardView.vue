@@ -70,10 +70,10 @@ onMounted(() => dashboard.load());
         </div>
         <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
           <p class="text-xs text-[var(--text-muted)]">Camera Availability</p>
-          <p :class="['mt-2 font-semibold font-mono-tabular text-[var(--text)]', dashboard.summary.cameraAvailability.total === 0 ? 'text-2xl' : 'text-3xl']">{{ dashboard.summary.cameraAvailability.total === 0 ? 'No cameras' : `${dashboard.summary.cameraAvailability.percent}%` }}</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ dashboard.summary.cameraAvailability.percent }}%</p>
           <p class="text-xs text-[var(--text-muted)]">{{ dashboard.summary.cameraAvailability.total === 0 ? 'No cameras configured' : `${dashboard.summary.cameraAvailability.online}/${dashboard.summary.cameraAvailability.total} online` }}</p>
         </div>
-        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
+        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 lg:col-span-2">
           <p class="text-xs text-[var(--text-muted)]">Open Alerts</p>
           <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--warning)]">{{ dashboard.summary.openAlerts }}</p>
         </div>
