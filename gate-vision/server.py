@@ -210,7 +210,7 @@ def embed_jpeg(data: bytes):
     if len(faces) > 1:
         # Enrollment only: the intended person must be the only face.
         # Silently picking the largest face could enroll a bystander.
-        return False, None, {"reasonCode": "multiple_faces_detected", "faceCount": len(faces)}, "Multiple faces detected — only the enrolled person should be in frame."
+        return False, None, {"reasonCode": "multiple_faces_detected", "faceCount": len(faces)}, "Multiple faces detected. Only the enrolled person should be in frame."
     face = faces[0]
     ok, reason, quality = assess_quality(frame, face)
     if not ok:
@@ -1125,7 +1125,7 @@ async def ws_handler(ws):
             elif frame is None or not source.is_open():
                 await ws.send(json.dumps({
                     "type": "status", "cameraOpen": False, "source": source_id,
-                    "message": "Camera offline — waiting for frames…",
+                    "message": "Camera offline. Waiting for frames.",
                     "detections": [],
                 }))
             await asyncio.sleep(max(0.0, interval - (time.time() - tick)))

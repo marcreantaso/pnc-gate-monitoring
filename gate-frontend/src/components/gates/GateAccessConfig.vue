@@ -103,7 +103,7 @@ onMounted(load);
 
     <div class="border-t border-[var(--border)] pt-3 space-y-2">
       <div v-for="s in schedules" :key="s.id" class="flex items-center justify-between rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">
-        <span class="font-mono-tabular">{{ s.user_type }} · {{ days[s.day_of_week] }} · {{ s.start_time }}–{{ s.end_time }}{{ s.enabled ? '' : ' (disabled)' }}</span>
+        <span class="font-mono-tabular">{{ s.user_type }} · {{ days[s.day_of_week] }} · {{ s.start_time }} to {{ s.end_time }}{{ s.enabled ? '' : ' (disabled)' }}</span>
         <button type="button" class="font-bold text-[var(--danger)] cursor-pointer" @click="removeSchedule(s.id)">Delete</button>
       </div>
       <p v-if="!schedules.length" class="text-xs text-[var(--text-muted)]">No schedules (access allowed any time).</p>

@@ -103,7 +103,7 @@ def pose_metrics(landmarks, width):
 def landmarks_inside_box(landmarks, box) -> bool:
     """All five landmarks inside the face box (10% tolerance). A landmark
     outside the box means the detected box does not cleanly contain the
-    face features — treated as partially obstructed/truncated evidence,
+    face features, treated as partially obstructed/truncated evidence,
     not as a true occlusion detector."""
     if landmarks is None or len(landmarks) < 5:
         return False
@@ -127,21 +127,21 @@ def quality_assessment(width, sharpness, frontal, min_width=MIN_FACE_WIDTH, min_
     score_val = float(score) if score is not None else 0.0
     checks = [
         ("partially_outside_frame", outside_frame,
-         "face partially outside frame — center face in view"),
+         "face partially outside frame. Center face in view"),
         ("too_small", width < min_width,
-         f"face too small ({int(width)}px, need {min_width}px) — move closer"),
+         f"face too small ({int(width)}px, need {min_width}px). Move closer"),
         ("too_small", height is not None and height < min_height,
-         f"face too small ({height_px}px high, need {min_height}px) — move closer"),
+         f"face too small ({height_px}px high, need {min_height}px). Move closer"),
         ("low_detector_confidence", score is not None and score < min_score,
          f"face detection confidence too low ({score_val:.2f}, need {min_score:.2f})"),
         ("blurry", sharpness < min_sharpness,
-         "face image too blurry — hold still"),
+         "face image too blurry. Hold still"),
         ("too_dark", brightness is not None and brightness < min_brightness,
-         f"face too dark ({brightness_val}, need {int(min_brightness)}) — add light"),
+         f"face too dark ({brightness_val}, need {int(min_brightness)}). Add light"),
         ("not_frontal", not frontal,
-         "face not frontal — look at the camera"),
+         "face not frontal. Look at the camera"),
         ("partially_obstructed", not landmarks_inside,
-         "face partially obstructed — all facial features must be visible"),
+         "face partially obstructed. All facial features must be visible"),
     ]
     for code, failed, reason in checks:
         if failed:

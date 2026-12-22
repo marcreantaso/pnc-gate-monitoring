@@ -97,7 +97,7 @@ void loadCameras();
         <div class="grid grid-cols-3 gap-2">
           <div v-for="(label, i) in poseLabels" :key="label" class="relative overflow-hidden rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)]">
             <img v-if="poses[i]" :src="poses[i]" :alt="`${label} pose`" class="h-14 w-full object-cover" />
-            <div v-else class="flex h-14 items-center justify-center text-[10px] text-[var(--text-muted)]">–</div>
+            <div v-else class="flex h-14 items-center justify-center text-[10px] text-[var(--text-muted)]">No photo</div>
             <span class="absolute bottom-0 inset-x-0 bg-black/60 py-0.5 text-center text-[9px] font-semibold text-white">{{ label }}</span>
             <span v-if="poses[i]" class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--brand-500)] text-[9px] font-bold text-[var(--on-brand)]">✓</span>
           </div>
@@ -115,7 +115,7 @@ void loadCameras();
           </button>
         </div>
 
-        <p v-if="sourceId !== 'webcam'" class="text-[10px] text-[var(--text-muted)]">Enroll facing this camera from about 1.5–2.5 m.</p>
+        <p v-if="sourceId !== 'webcam'" class="text-[10px] text-[var(--text-muted)]">Enroll facing this camera from about 1.5 to 2.5 m.</p>
 
         <div class="flex gap-1.5">
           <button type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-500)] px-3 py-2 text-xs font-bold text-[var(--on-brand)] cursor-pointer" @click="streaming ? stopStream() : startStream()">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Power } from 'lucide-vue-next';
 import CameraTile from '../components/cameras/CameraTile.vue';
 import { extractApiError, gateApi } from '../services/api';
 import { useRealtime } from '../composables/useRealtime';
@@ -97,7 +98,33 @@ const gridClass = computed(() => {
 });
 
 function isLive(index: number): boolean {
-  return !isMobile.value || index === selectedIndex.value;
+  return (!isMobile.value || index === selectedIndex.value) && Boolean(visibleCameras.value[index]?.enabled);
+}
+
+const togglingId = ref<number | null>(null);
+
+async function toggleCameraEnabled(camera: CameraRecord) {
+  if (togglingId.value !== null) return;
+  togglingId.value = camera.id;
+  error.value = '';
+  try {
+    await gateApi.updateCamera(camera.id, {
+      name: camera.name,
+      gateId: camera.gateId,
+      sourceType: camera.sourceType,
+      rtspUrl: '',
+      rotation: camera.rotation,
+      mirror: camera.mirror,
+      gatewayStreamKey: camera.gatewayStreamKey,
+      enabled: !camera.enabled,
+      lineConfig: camera.lineConfig,
+    });
+    await refresh();
+  } catch (err) {
+    error.value = extractApiError(err, 'Failed to update camera.');
+  } finally {
+    togglingId.value = null;
+  }
 }
 
 async function refresh() {
@@ -252,6 +279,9 @@ onUnmounted(() => {
         <div class="flex gap-2">
           <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer" @click="startEdit(camera)">Edit</button>
           <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--danger)] cursor-pointer" @click="removeCamera(camera.id)">Delete</button>
+          <button type="button" class="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-[var(--text)] cursor-pointer disabled:opacity-60" :disabled="togglingId === camera.id" @click="toggleCameraEnabled(camera)">
+            <Power class="h-3.5 w-3.5" />{{ camera.enabled ? 'Turn off' : 'Turn on' }}
+          </button>
         </div>
       </div>
     </div>
