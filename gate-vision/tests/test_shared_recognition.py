@@ -140,3 +140,50 @@ def test_roi_excludes_faces_outside_region(monkeypatch):
     included = server.process_frame(frame, True, server.IoUVoteTracker(),
                                     settings={"roi": {"x": 0.0, "y": 0.0, "w": 0.6, "h": 1.0}})
     assert len(included) == 1
+
+
+def _stub_faces(monkeypatch, boxes, embed):
+    faces = [{"box": list(b), "score": 0.9, "landmarks": [[80, 80]] * 5} for b in boxes]
+    monkeypatch.setattr(server, "detect_faces", lambda frame, detect_width=None: faces)
+    monkeypatch.setattr(server, "assess_quality",
+                        lambda f, fc, settings=None: (True, None, {"width": fc["box"][2], "height": fc["box"][3]}))
+    monkeypatch.setattr(server, "embed_face", embed)
+
+
+def test_embed_cap_round_robin_across_cycles(monkeypatch):
+    boxes = [[i * 150, 10, 100, 100] for i in range(6)]
+    embedded = []
+    _stub_faces(monkeypatch, boxes, lambda f, fc: embedded.append(fc["box"][0]) or np.ones(128))
+    monkeypatch.setattr(server, "gallery_embeddings", lambda: {})
+    frame = np.zeros((300, 1000, 3), dtype=np.uint8)
+    tracker = server.IoUVoteTracker()
+
+    server.process_frame(frame, True, tracker)
+    assert len(embedded) == 3  # capped in the first crowded cycle
+
+    # Unselected tracks keep needing a check, so the next cycle rotates to
+    # them instead of re-embedding the same three.
+    server.process_frame(frame, True, tracker)
+    assert len(embedded) == 6
+    assert sorted(embedded) == [b[0] for b in boxes]
+
+
+def test_same_identity_on_two_tracks_only_one_labelled(monkeypatch):
+    rng = np.random.default_rng(9)
+    alice = rng.normal(size=128)
+    alice = alice / np.linalg.norm(alice)
+    _stub_faces(monkeypatch, [[10, 10, 100, 100], [300, 10, 100, 100]], lambda f, fc: alice)
+    monkeypatch.setattr(server, "gallery_embeddings", lambda: {"alice": alice})
+    monkeypatch.setattr(server, "gallery_info",
+                        lambda uid: {"display_id": "A1", "full_name": "Alice", "program": "BSCS"})
+    frame = np.zeros((300, 500, 3), dtype=np.uint8)
+    tracker = server.IoUVoteTracker()
+
+    detections = []
+    for _ in range(11):
+        detections = server.process_frame(frame, True, tracker)
+
+    recognized = [d for d in detections if d["state"] == "recognized"]
+    suppressed = [d for d in detections if d["state"] == "checking"]
+    assert len(recognized) == 1 and recognized[0]["identity"]["name"] == "Alice"
+    assert len(suppressed) == 1 and suppressed[0]["identity"] is None

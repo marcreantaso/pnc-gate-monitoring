@@ -214,7 +214,7 @@ class _KalmanBox:
 
 
 class _Track:
-    __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate", "kalman")
+    __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate", "last_score", "kalman")
 
     def __init__(self, box, frame):
         self.box = box
@@ -227,6 +227,7 @@ class _Track:
         self.checks = 0
         self.since_check = 999
         self.last_candidate = None
+        self.last_score = None
 
 
 class IoUVoteTracker:
@@ -245,6 +246,7 @@ class IoUVoteTracker:
         self.tracks: dict[int, _Track] = {}
         self.next_id = 1
         self.frame = 0
+        self.embed_cursor = 0  # round-robin start for capped embedding cycles
 
     def update(self, boxes):
         """Assign each box (x, y, w, h) a track id; flag tracks needing a recognition check."""
@@ -300,13 +302,15 @@ class IoUVoteTracker:
         """Tracks shown from Kalman prediction after 1-2 missed detections."""
         return getattr(self, "_coasted", [])
 
-    def record_candidate(self, track_id, user_id):
+    def record_candidate(self, track_id, user_id, score=None):
         track = self.tracks.get(track_id)
         if track is None:
             return
         track.checks += 1
         track.since_check = 0
         track.last_candidate = user_id
+        if user_id is not None and score is not None:
+            track.last_score = float(score)
         if track.confirmed is None:
             track.candidates.append(user_id)
             if user_id is not None and list(track.candidates).count(user_id) >= 3:

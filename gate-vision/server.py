@@ -757,6 +757,9 @@ encoded_lock = threading.Lock()
 encoded_frame = None
 encoded_b64 = None
 PROCESS_INTERVAL = float(os.environ.get("FACE_PROCESS_INTERVAL", "0.2"))
+# At most this many embeddings per processing cycle, round-robin across
+# tracks needing a check, so a crowded frame never freezes the stream.
+MAX_EMBEDS_PER_CYCLE = int(os.environ.get("FACE_MAX_EMBEDS_PER_CYCLE", "3"))
 STREAM_FPS = max(1.0, float(os.environ.get("STREAM_FPS", "15")))
 
 
@@ -795,6 +798,28 @@ def client_view(detections, can_see_identities: bool, diagnostics: bool):
     return view
 
 
+def _dedupe_same_identity(detections, tracker):
+    """One person cannot appear twice in a frame: when two tracks confirm
+    the same identity, only the higher-similarity track keeps the label;
+    the other falls back to Checking for this frame (tracker vote state
+    is left untouched)."""
+    by_uid = {}
+    for entry in detections:
+        if entry.get("state") == "recognized" and entry.get("identity"):
+            by_uid.setdefault(entry["identity"].get("displayId"), []).append(entry)
+    for entries in by_uid.values():
+        if len(entries) < 2:
+            continue
+        def score_of(entry):
+            track = tracker.tracks.get(entry.get("trackId"))
+            return track.last_score if track is not None and track.last_score is not None else -1.0
+        keeper = max(entries, key=score_of)
+        for entry in entries:
+            if entry is not keeper:
+                entry["state"] = "checking"
+                entry["identity"] = None
+
+
 def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diagnostics: bool = False, settings=None):
     settings = settings or {}
     faces = detect_faces(frame, settings.get("detect_width"))
@@ -806,15 +831,22 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
         faces = [f for f in faces
                  if x0 <= f["box"][0] + f["box"][2] / 2 <= x1 and y0 <= f["box"][1] + f["box"][3] / 2 <= y1]
     assignments = tracker.update([f["box"] for f in faces])
+    check_positions = [i for i, (_tid, need) in enumerate(assignments) if need]
+    embed_positions = set()
+    if check_positions and MAX_EMBEDS_PER_CYCLE > 0:
+        start = int(getattr(tracker, "embed_cursor", 0)) % len(check_positions)
+        rotated = check_positions[start:] + check_positions[:start]
+        embed_positions = set(rotated[:MAX_EMBEDS_PER_CYCLE])
+        tracker.embed_cursor = start + len(embed_positions)
     detections = []
-    for face, (track_id, need_check) in zip(faces, assignments):
+    for position, (face, (track_id, need_check)) in enumerate(zip(faces, assignments)):
         ok, quality_reason, quality = assess_quality(frame, face, settings)
         match = None
-        if need_check and models_error is None:
+        if need_check and position in embed_positions and models_error is None:
             if ok:
                 embedding = embed_face(frame, face)
                 match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
-                tracker.record_candidate(track_id, match["user_id"])
+                tracker.record_candidate(track_id, match["user_id"], score=match.get("score"))
             else:
                 # A failed quality gate is still a check outcome: without
                 # this the track stays "Checking" forever.
@@ -864,6 +896,7 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
             state = "unknown"
         detections.append({"box": [round(v, 1) for v in box], "trackId": track_id, "state": state, "identity": identity, "coasted": True})
 
+    _dedupe_same_identity(detections, tracker)
     processed_times.append(time.time())
     return detections
 
