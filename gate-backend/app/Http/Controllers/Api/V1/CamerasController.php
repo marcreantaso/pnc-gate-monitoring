@@ -86,7 +86,7 @@ class CamerasController extends Controller
         $this->authorize('viewAny', Camera::class);
         $canSeeIdentities = $request->user()->can('viewIdentities', Camera::class);
 
-        $sourceConfig = ['source_id' => 'webcam', 'type' => 'webcam', 'url' => null, 'rotation' => 0, 'mirror' => false];
+        $sourceConfig = ['source_id' => 'webcam', 'type' => 'webcam', 'url' => null, 'rotation' => 0, 'mirror' => false, 'detect_width' => null, 'min_face_width' => null, 'recognition_config' => null];
         $subject = null;
         if ($request->filled('camera_id')) {
             $camera = Camera::findOrFail($request->integer('camera_id'));
@@ -197,6 +197,9 @@ class CamerasController extends Controller
             'rotation' => (int) ($camera->rotation ?? 0),
             'mirror' => (bool) ($camera->mirror ?? false),
             'lineConfig' => $camera->line_config,
+            'detectWidth' => $camera->detect_width,
+            'minFaceWidth' => $camera->min_face_width,
+            'recognitionConfig' => $camera->recognition_config,
             'hasRtspUrl' => !empty($camera->rtsp_url_encrypted),
         ];
     }

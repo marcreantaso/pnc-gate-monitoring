@@ -37,6 +37,16 @@ class CameraRequest extends FormRequest
             'line_config.y1' => ['nullable', 'numeric', 'between:0,1'],
             'line_config.x2' => ['nullable', 'numeric', 'between:0,1'],
             'line_config.y2' => ['nullable', 'numeric', 'between:0,1'],
+            'detect_width' => ['nullable', 'integer', 'between:320,4096'],
+            'min_face_width' => ['nullable', 'integer', 'between:40,400'],
+            'recognition_config' => ['nullable', 'array'],
+            'recognition_config.roi' => ['nullable', 'array'],
+            'recognition_config.roi.x' => ['nullable', 'numeric', 'between:0,1'],
+            'recognition_config.roi.y' => ['nullable', 'numeric', 'between:0,1'],
+            'recognition_config.roi.w' => ['nullable', 'numeric', 'between:0,1'],
+            'recognition_config.roi.h' => ['nullable', 'numeric', 'between:0,1'],
+            'recognition_config.min_sharpness' => ['nullable', 'numeric', 'between:0,5000'],
+            'recognition_config.min_brightness' => ['nullable', 'numeric', 'between:0,255'],
         ];
     }
 }

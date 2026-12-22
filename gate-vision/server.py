@@ -66,6 +66,23 @@ recognizer = None
 models_error = None
 
 
+def recognition_settings(config):
+    """Effective per-camera recognition settings for a source config.
+    Null/missing values fall back to the global defaults; nothing here
+    changes detection thresholds globally."""
+    config = config or {}
+    overrides = config.get("recognition_config") or {}
+    if not isinstance(overrides, dict):
+        overrides = {}
+    return {
+        "detect_width": config.get("detect_width") or DETECT_WIDTH,
+        "min_face_width": config.get("min_face_width") or MIN_FACE_WIDTH,
+        "min_sharpness": overrides.get("min_sharpness"),
+        "min_brightness": overrides.get("min_brightness"),
+        "roi": overrides.get("roi") if isinstance(overrides.get("roi"), dict) else None,
+    }
+
+
 def load_models():
     global detector, recognizer, models_error
     if not YUNET.exists() or not SFACE.exists():
@@ -88,14 +105,14 @@ detector_lock = threading.Lock()
 _detector_size = None
 
 
-def detect_faces(frame):
+def detect_faces(frame, detect_width=None):
     global _detector_size
     if detector is None:
         return []
     height, width = frame.shape[:2]
     # YuNet is much faster on smaller input; boxes are scaled back to
     # the original frame so every consumer keeps full-resolution coords.
-    scale = min(1.0, DETECT_WIDTH / width) if width > 0 else 1.0
+    scale = min(1.0, float(detect_width or DETECT_WIDTH) / width) if width > 0 else 1.0
     probe = frame if scale == 1.0 else cv2.resize(frame, (int(width * scale), int(height * scale)))
     probe_h, probe_w = probe.shape[:2]
     with detector_lock:
@@ -140,7 +157,7 @@ def embed_face(frame, face) -> np.ndarray:
         return normalize(recognizer.feature(recognizer.alignCrop(frame, row)).flatten())
 
 
-def assess_quality(frame, face):
+def assess_quality(frame, face, settings=None):
     fx, fy, fw, fh = [float(v) for v in face["box"]]
     frame_h, frame_w = frame.shape[:2]
     # Measured before clamping: a box crossing the frame edge is truncated
@@ -156,9 +173,17 @@ def assess_quality(frame, face):
     contrast = round(float(gray.std()), 1) if gray is not None and gray.size else 0.0
     frontal = frontal_ok(face["landmarks"], w)
     score = round(float(face["score"]), 3)
+    gate_kwargs = {}
+    if settings:
+        if settings.get("min_face_width"):
+            gate_kwargs["min_width"] = settings["min_face_width"]
+        if settings.get("min_sharpness") is not None:
+            gate_kwargs["min_sharpness"] = settings["min_sharpness"]
+        if settings.get("min_brightness") is not None:
+            gate_kwargs["min_brightness"] = settings["min_brightness"]
     result = quality_assessment(w, sharpness, frontal, brightness=brightness, height=h,
                                 score=score, outside_frame=outside_frame,
-                                landmarks_inside=landmarks_inside)
+                                landmarks_inside=landmarks_inside, **gate_kwargs)
     quality = {"width": w, "height": h, "sharpness": round(sharpness, 1), "frontal": frontal,
                "brightness": brightness, "contrast": contrast, "score": score,
                "outsideFrame": outside_frame, "landmarksInside": landmarks_inside,
@@ -390,6 +415,7 @@ class SourceCapture:
         self.last_processed_at = 0.0
         self.native_size = (0, 0)
         self.process_ms = 0.0
+        self.settings = recognition_settings(config)
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -436,7 +462,7 @@ class SourceCapture:
                 return
             self.last_processed_at = time.time()
             started = time.time()
-            detections = process_frame(hd_frame, True, self.tracker, True)
+            detections = process_frame(hd_frame, True, self.tracker, True, settings=self.settings)
             self.process_ms = round((time.time() - started) * 1000, 1)
             scale = send_frame.shape[1] / max(1, hd_frame.shape[1])
             if scale != 1.0:
@@ -453,7 +479,7 @@ class SourceCapture:
             native = self.native_size
             inference = self.latest_detect_frame.shape[1::-1] if self.latest_detect_frame is not None else (0, 0)
             preview = self.latest_frame.shape[1::-1] if self.latest_frame is not None else (0, 0)
-        yunet_w = min(int(inference[0] or 0), DETECT_WIDTH)
+        yunet_w = min(int(inference[0] or 0), int(self.settings.get("detect_width") or DETECT_WIDTH))
         yunet_h = int(round(int(inference[1] or 0) * yunet_w / int(inference[0]))) if inference[0] else 0
         return {
             "camera": list(native),
@@ -769,12 +795,20 @@ def client_view(detections, can_see_identities: bool, diagnostics: bool):
     return view
 
 
-def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diagnostics: bool = False):
-    faces = detect_faces(frame)
+def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diagnostics: bool = False, settings=None):
+    settings = settings or {}
+    faces = detect_faces(frame, settings.get("detect_width"))
+    roi = settings.get("roi")
+    if roi:
+        fh, fw = frame.shape[:2]
+        x0, y0 = float(roi.get("x", 0)) * fw, float(roi.get("y", 0)) * fh
+        x1, y1 = x0 + float(roi.get("w", 1)) * fw, y0 + float(roi.get("h", 1)) * fh
+        faces = [f for f in faces
+                 if x0 <= f["box"][0] + f["box"][2] / 2 <= x1 and y0 <= f["box"][1] + f["box"][3] / 2 <= y1]
     assignments = tracker.update([f["box"] for f in faces])
     detections = []
     for face, (track_id, need_check) in zip(faces, assignments):
-        ok, quality_reason, quality = assess_quality(frame, face)
+        ok, quality_reason, quality = assess_quality(frame, face, settings)
         match = None
         if need_check and models_error is None:
             if ok:
@@ -805,7 +839,7 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
             "trackId": track_id,
             "state": state,
             "identity": identity,
-            "tooFar": (not ok) and quality["width"] < MIN_FACE_WIDTH,
+            "tooFar": (not ok) and quality["width"] < int(settings.get("min_face_width") or MIN_FACE_WIDTH),
             "quality": {**quality, "ok": ok, "reason": quality_reason},
         }
         if diagnostics and match is not None:

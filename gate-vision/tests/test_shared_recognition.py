@@ -16,7 +16,7 @@ WEBCAM = {"type": "webcam", "url": None, "webcam_index": 0, "rotation": 0, "mirr
 def calls(monkeypatch):
     counter = {"n": 0}
 
-    def fake_process(frame, can_see, tracker, diagnostics=False):
+    def fake_process(frame, can_see, tracker, diagnostics=False, settings=None):
         counter["n"] += 1
         return [{"box": [0, 0, 10, 10], "trackId": 1, "state": "checking", "identity": None}]
 
@@ -81,9 +81,9 @@ def test_two_sources_do_not_share_tracking_or_identity(monkeypatch):
         vecs[key] = vecs[key] / np.linalg.norm(vecs[key])
     face = {"box": [50, 50, 100, 100], "score": 0.9, "landmarks": [[80, 80]] * 5}
 
-    monkeypatch.setattr(server, "detect_faces", lambda frame: [face])
+    monkeypatch.setattr(server, "detect_faces", lambda frame, detect_width=None: [face])
     monkeypatch.setattr(server, "assess_quality",
-                        lambda f, fc: (True, None, {"width": 100, "height": 100, "reasonCode": "acceptable"}))
+                        lambda f, fc, settings=None: (True, None, {"width": 100, "height": 100, "reasonCode": "acceptable"}))
     monkeypatch.setattr(server, "embed_face", lambda f, fc: vecs["alice"] if f[0, 0, 0] == 10 else vecs["bob"])
     monkeypatch.setattr(server, "gallery_embeddings", lambda: dict(vecs))
     monkeypatch.setattr(server, "gallery_info",
@@ -121,3 +121,22 @@ def test_client_view_strips_names_and_diagnostics():
     admin = server.client_view(detections, can_see_identities=True, diagnostics=True)
     assert admin[0]["identity"]["name"] == "Marc"
     assert admin[0]["match"]["score"] == 0.9
+
+
+def test_roi_excludes_faces_outside_region(monkeypatch):
+    face = {"box": [40, 40, 100, 100], "score": 0.9, "landmarks": [[80, 80]] * 5}
+    monkeypatch.setattr(server, "detect_faces", lambda frame, detect_width=None: [face])
+    monkeypatch.setattr(server, "assess_quality",
+                        lambda f, fc, settings=None: (True, None, {"width": 100, "height": 100}))
+    monkeypatch.setattr(server, "embed_face", lambda f, fc: np.ones(128) / np.sqrt(128))
+    monkeypatch.setattr(server, "gallery_embeddings", lambda: {})
+    frame = np.zeros((200, 200, 3), dtype=np.uint8)
+
+    # Face centre at (90, 90) = (0.45, 0.45): outside an ROI starting at 0.6.
+    excluded = server.process_frame(frame, True, server.IoUVoteTracker(),
+                                    settings={"roi": {"x": 0.6, "y": 0.0, "w": 0.4, "h": 1.0}})
+    assert excluded == []
+
+    included = server.process_frame(frame, True, server.IoUVoteTracker(),
+                                    settings={"roi": {"x": 0.0, "y": 0.0, "w": 0.6, "h": 1.0}})
+    assert len(included) == 1

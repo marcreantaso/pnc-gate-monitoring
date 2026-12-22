@@ -278,3 +278,33 @@ def test_kalman_coasts_through_two_missed_detections():
     assert [t for t, _ in tracker.coasted()] == [tid]  # second miss still coasted
     tracker.update([])
     assert tracker.coasted() == []  # third miss: track is no longer shown
+
+
+def test_recognition_settings_defaults_and_overrides():
+    import server  # noqa: PLC0415
+
+    defaults = server.recognition_settings({})
+    assert defaults["detect_width"] == server.DETECT_WIDTH
+    assert defaults["min_face_width"] == server.MIN_FACE_WIDTH
+    assert defaults["roi"] is None
+
+    custom = server.recognition_settings({
+        "detect_width": 1920, "min_face_width": 100,
+        "recognition_config": {"roi": {"x": 0.1, "y": 0.1, "w": 0.8, "h": 0.8},
+                               "min_sharpness": 45, "min_brightness": 55},
+    })
+    assert custom["detect_width"] == 1920 and custom["min_face_width"] == 100
+    assert custom["roi"]["w"] == 0.8 and custom["min_sharpness"] == 45
+
+
+def test_assess_quality_honors_per_camera_min_width():
+    import server  # noqa: PLC0415
+
+    rng = np.random.default_rng(7)
+    frame = rng.integers(80, 180, size=(200, 200, 3), dtype=np.uint8)
+    face = {"box": [50, 50, 100, 100], "score": 0.9,
+            "landmarks": [[80, 80], [120, 82], [100, 100], [85, 125], [115, 125]]}
+    ok, _reason, quality = server.assess_quality(frame, face, {"min_face_width": 150})
+    assert ok is False and quality["reasonCode"] == "too_small"
+    ok, _reason, _quality = server.assess_quality(frame, face, {"min_face_width": 80})
+    assert ok is True
