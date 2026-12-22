@@ -10,5 +10,6 @@
     "**/node_modules": true,
     "**/storage/logs": true,
     "**/dist": true
-  }
+  },
+  "python.terminal.useEnvFile": true
 }

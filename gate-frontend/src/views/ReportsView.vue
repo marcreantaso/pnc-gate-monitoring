@@ -130,7 +130,7 @@ onMounted(() => reports.load());
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-lg font-extrabold tracking-tight text-[var(--text)]">Reports</h1>
+      <h1 class="text-lg font-semibold tracking-wide text-[var(--text)]">Reports</h1>
       <div class="flex flex-wrap gap-2 items-center">
         <select v-model="reports.range" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]">
           <option value="daily">Daily</option>

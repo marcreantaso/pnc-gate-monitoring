@@ -1,231 +1,177 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
-import StudentCsvTools from '../components/people/StudentCsvTools.vue';
-import { useFaceApi } from '../composables/useFaceApi';
+import { useRoute } from 'vue-router';
+import AddPersonModal, { type PersonForm } from '../components/people/AddPersonModal.vue';
+import EnrollmentDirectory from '../components/people/EnrollmentDirectory.vue';
+import EnrollmentProfile from '../components/people/EnrollmentProfile.vue';
+import FaceEnrollmentCard from '../components/people/FaceEnrollmentCard.vue';
+import ImportCsvModal from '../components/people/ImportCsvModal.vue';
+import { usePeopleFilters } from '../composables/usePeopleFilters';
+import { useToast } from '../composables/useToast';
 import { useEnrollmentStore } from '../stores/enrollment';
-import type { CredentialType } from '../types';
+import type { CredentialRecord, CredentialType } from '../types';
 import { formatDateTime } from '../utils/datetime';
 
 const enrollment = useEnrollmentStore();
-const selectedId = ref<number>(0);
-const selected = computed(
-  () => enrollment.users.find((u) => u.id === selectedId.value) ?? enrollment.users[0]
+const route = useRoute();
+const { push: pushToast } = useToast();
+
+const selectedId = ref(0);
+const selected = computed(() => enrollment.users.find((u) => u.id === selectedId.value) ?? enrollment.users[0] ?? null);
+
+const addOpen = ref(false);
+const editOpen = ref(false);
+const importOpen = ref(false);
+
+const { filters, chips, selectChip, applyNow } = usePeopleFilters(
+  { ...enrollment.filters, search: String(route.query.q ?? '') },
+  async (value) => {
+    enrollment.filters = value;
+    await enrollment.fetchUsers(1);
+  },
 );
 
-const displayId = ref('');
-const fullName = ref('');
-const email = ref('');
-const department = ref('');
-const program = ref('');
-const yearLevel = ref('');
-const section = ref('');
-const credType = ref<CredentialType>('BARCODE');
-const credValue = ref('');
-const consentChecked = ref(false);
-const videoRef = ref<HTMLVideoElement | null>(null);
-const {
-  cameraActive,
-  error: faceError,
-  startCamera,
-  stopCamera,
-  captureEmbedding,
-} = useFaceApi(videoRef);
+watch(
+  () => route.query.q,
+  (q, previous) => {
+    const value = String(q ?? '').trim();
+    if (previous === undefined) {
+      filters.value.search = value;
+      enrollment.filters.search = value;
+      return;
+    }
+    applyNow({ search: value });
+  },
+  { immediate: true },
+);
 
 onMounted(async () => {
   await enrollment.fetchUsers();
-  if (enrollment.users[0]) {
-    selectedId.value = enrollment.users[0].id;
-    consentChecked.value = Boolean(enrollment.users[0].faceProfile.consentedAt);
-  }
+  if (enrollment.users[0]) selectedId.value = enrollment.users[0].id;
 });
-
-async function addPerson() {
-  const created = await enrollment.createUser({
-    displayId: displayId.value.trim(),
-    fullName: fullName.value.trim(),
-    email: email.value.trim(),
-    department: department.value.trim(),
-    program: program.value.trim() || null,
-    yearLevel: yearLevel.value.trim() || null,
-    section: section.value.trim() || null,
-    role: null,
-    status: 'active',
-  });
-  if (created) {
-    selectedId.value = created.id;
-    consentChecked.value = false;
-    displayId.value = '';
-    fullName.value = '';
-    email.value = '';
-    department.value = '';
-    program.value = '';
-    yearLevel.value = '';
-    section.value = '';
-  }
-}
 
 watch(selectedId, (id) => {
   if (id) void enrollment.loadHistory(id);
 });
 
-async function assignCredential() {
-  if (!selected.value || !credValue.value.trim()) return;
-  await enrollment.issueCredential(selected.value.id, credType.value, credValue.value.trim());
-  credValue.value = '';
+async function savePerson(form: PersonForm) {
+  if (editOpen.value && selected.value) {
+    const updated = await enrollment.updateUser(selected.value.id, form);
+    if (updated) editOpen.value = false;
+    return;
+  }
+  const created = await enrollment.createUser({ ...form, program: form.program || null, yearLevel: form.yearLevel || null, section: form.section || null, role: null, status: 'active' });
+  if (created) {
+    selectedId.value = created.id;
+    addOpen.value = false;
+  }
 }
 
-async function captureFace() {
-  if (!selected.value || !consentChecked.value) return;
-  const embedding = await captureEmbedding();
-  if (embedding) {
-    await enrollment.enrollFace(selected.value.id, true, embedding);
-  }
+async function assignCredential(type: CredentialType, value: string) {
+  if (selected.value) await enrollment.issueCredential(selected.value.id, type, value);
+}
+
+async function replaceCredential(credential: CredentialRecord) {
+  if (selected.value) await enrollment.replaceCredential(selected.value.id, credential.id, credential.type === 'QR' ? '' : credential.value);
+}
+
+async function archiveCredential(credential: CredentialRecord) {
+  if (!selected.value) return;
+  const updated = await enrollment.archiveCredential(selected.value.id, credential.id);
+  pushToast(
+    updated ? (credential.archivedAt ? 'Token restored' : 'Token archived') : enrollment.error,
+    updated ? 'success' : 'error',
+  );
+}
+
+async function deleteCredential(credential: CredentialRecord) {
+  if (!selected.value) return;
+  const updated = await enrollment.deleteCredential(selected.value.id, credential.id);
+  pushToast(updated ? 'Token deleted' : enrollment.error, updated ? 'success' : 'error');
+}
+
+async function toggleCredential(credentialId: number) {
+  if (selected.value) await enrollment.toggleCredential(selected.value.id, credentialId);
+}
+
+async function revokeCredential(credentialId: number) {
+  if (selected.value) await enrollment.revokeCredential(selected.value.id, credentialId);
+}
+
+async function toggleStatus() {
+  if (selected.value) await enrollment.toggleStatus(selected.value.id);
+}
+
+function setFilters(value: typeof filters.value) {
+  filters.value = value;
+}
+
+function selectPerson(id: number) {
+  selectedId.value = id;
+}
+
+async function changePage(target: number) {
+  await enrollment.fetchUsers(target);
 }
 </script>
 
 <template>
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-    <section class="lg:col-span-5 space-y-4">
-      <form class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3" @submit.prevent="addPerson">
-        <h2 class="text-sm font-bold text-[var(--brand-300)]">Add Person</h2>
-        <div class="grid grid-cols-2 gap-2">
-          <input v-model="displayId" placeholder="ID Number" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm font-mono-tabular focus:border-[var(--brand-500)]" required />
-          <input v-model="department" placeholder="Department" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" required />
-        </div>
-        <input v-model="fullName" placeholder="Full Name" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" required />
-        <input v-model="email" type="email" placeholder="Email" class="w-full rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" required />
-        <div class="grid grid-cols-3 gap-2">
-          <input v-model="program" placeholder="Program" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
-          <input v-model="yearLevel" placeholder="Year" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
-          <input v-model="section" placeholder="Section" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm focus:border-[var(--brand-500)]" />
-        </div>
-        <button type="submit" :disabled="enrollment.busy" class="w-full rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer disabled:opacity-50">
-          Enroll Person
-        </button>
-      </form>
+  <div class="grid grid-cols-1 gap-6 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+    <div class="min-w-0 lg:h-[calc(100vh-130px)]">
+      <EnrollmentDirectory
+        :users="enrollment.users"
+        :loading="enrollment.loading"
+        :total="enrollment.total"
+        :page="enrollment.page"
+        :last-page="enrollment.lastPage"
+        :per-page="enrollment.perPage"
+        :selected-id="selected?.id ?? 0"
+        :filters="filters"
+        :chips="chips"
+        @select="selectPerson"
+        @update:filters="setFilters"
+        @select-chip="selectChip"
+        @page="changePage"
+        @add="addOpen = true"
+        @import="importOpen = true"
+      />
+    </div>
 
-      <StudentCsvTools @imported="enrollment.fetchUsers" />
-
-      <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
-        <p v-if="enrollment.loading" class="px-4 py-3 text-xs text-[var(--text-muted)]">Loading…</p>
-        <p v-else-if="!enrollment.users.length" class="px-4 py-3 text-xs text-[var(--text-muted)]">No people yet.</p>
-        <button
-          v-for="u in enrollment.users"
-          :key="u.id"
-          type="button"
-          :class="['w-full text-left px-4 py-3 border-b border-[var(--border)] last:border-none flex items-center justify-between cursor-pointer', selected?.id === u.id ? 'bg-[var(--brand-900)]' : 'hover:bg-[var(--surface-2)]']"
-          @click="selectedId = u.id; consentChecked = Boolean(u.faceProfile.consentedAt)"
-        >
-          <div>
-            <p class="text-sm font-bold text-[var(--text)]">{{ u.fullName }}</p>
-            <p class="text-xs font-mono-tabular text-[var(--text-muted)]">{{ u.displayId }} · {{ u.department }}</p>
-          </div>
-          <span :class="['text-xs font-bold uppercase', u.status === 'active' ? 'text-[var(--success)]' : 'text-[var(--danger)]']">{{ u.status }}</span>
-        </button>
-        <div class="flex items-center justify-between px-4 py-2 border-t border-[var(--border)] text-xs">
-          <span class="text-[var(--text-muted)]">Page {{ enrollment.page }} of {{ enrollment.lastPage }} · {{ enrollment.total }}</span>
-          <span class="flex gap-2">
-            <button type="button" :disabled="enrollment.page <= 1 || enrollment.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="enrollment.fetchUsers(enrollment.page - 1)">Previous</button>
-            <button type="button" :disabled="enrollment.page >= enrollment.lastPage || enrollment.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="enrollment.fetchUsers(enrollment.page + 1)">Next</button>
-          </span>
-        </div>
-      </div>
-    </section>
-
-    <section v-if="selected" class="lg:col-span-7 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 space-y-5">
-      <div class="flex items-center justify-between">
-        <div>
-          <h2 class="text-lg font-bold text-[var(--text)]">{{ selected.fullName }}</h2>
-          <p class="text-xs font-mono-tabular text-[var(--text-muted)]">{{ selected.displayId }} · {{ selected.department }}</p>
-          <p v-if="selected.program || selected.yearLevel || selected.section" class="text-xs text-[var(--text-muted)]">
-            {{ [selected.program, selected.yearLevel, selected.section].filter(Boolean).join(' · ') }}
-          </p>
-        </div>
-        <div class="flex items-center gap-3">
-          <span class="text-xs font-bold uppercase text-[var(--brand-300)]">{{ selected.isInside ? 'Inside' : 'Outside' }}</span>
-          <button
-            type="button"
-            :class="['rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold cursor-pointer', selected.status === 'active' ? 'text-[var(--danger)]' : 'text-[var(--success)]']"
-            @click="enrollment.toggleStatus(selected.id)"
-          >
-            {{ selected.status === 'active' ? 'Deactivate' : 'Activate' }}
-          </button>
-        </div>
-      </div>
-
+    <div class="min-w-0 space-y-4">
       <p v-if="enrollment.error" class="text-xs font-semibold text-[var(--danger)]">{{ enrollment.error }}</p>
 
-      <div class="border-t border-[var(--border)] pt-4 space-y-3">
-        <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Credentials</h3>
-        <div v-for="c in selected.credentials" :key="c.id" class="flex items-center justify-between rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">
-          <span>
-            <strong class="text-[var(--brand-300)]">{{ c.type }}</strong>
-            <span class="ml-2 font-mono-tabular">{{ c.value }}</span>
-            <span v-if="c.revokedAt" class="ml-2 font-bold text-[var(--danger)]">Revoked</span>
-            <span v-else-if="!c.active" class="ml-2 font-bold text-[var(--warning)]">Disabled</span>
-            <span v-if="c.replacedById" class="ml-2 text-[var(--text-muted)]">→ #{{ c.replacedById }}</span>
-          </span>
-          <span class="flex gap-2">
-            <button v-if="!c.revokedAt" type="button" :class="['font-bold cursor-pointer', c.active ? 'text-[var(--warning)]' : 'text-[var(--success)]']" @click="enrollment.toggleCredential(selected.id, c.id)">
-              {{ c.active ? 'Disable' : 'Enable' }}
-            </button>
-            <button
-              v-if="!c.revokedAt"
-              type="button"
-              class="font-bold text-[var(--primary)] cursor-pointer text-[var(--brand-300)]"
-              @click="enrollment.replaceCredential(selected.id, c.id, c.type === 'QR' ? '' : credValue.trim())"
-            >
-              Replace
-            </button>
-            <button v-if="!c.revokedAt" type="button" class="font-bold cursor-pointer text-[var(--danger)]" @click="enrollment.revokeCredential(selected.id, c.id)">
-              Revoke
-            </button>
-          </span>
-        </div>
-        <form class="flex gap-2" @submit.prevent="assignCredential">
-          <select v-model="credType" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs focus:border-[var(--brand-500)]">
-            <option value="BARCODE">BARCODE</option>
-            <option value="RFID">RFID</option>
-            <option value="QR">QR</option>
-          </select>
-          <input v-model="credValue" :placeholder="credType === 'QR' ? 'QR code (generated)' : 'Credential code'" :required="credType !== 'QR'" class="flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-mono-tabular focus:border-[var(--brand-500)]" />
-          <button type="submit" class="rounded-lg bg-[var(--brand-500)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] cursor-pointer">Assign</button>
-        </form>
-      </div>
+      <template v-if="selected">
+        <EnrollmentProfile
+          :person="selected"
+          :credential-busy-id="enrollment.credentialBusyId"
+          @assign="assignCredential"
+          @toggle="toggleCredential"
+          @replace="replaceCredential"
+          @revoke="revokeCredential"
+          @archive="archiveCredential"
+          @delete="deleteCredential"
+          @toggle-status="toggleStatus"
+          @edit="editOpen = true"
+        />
 
-      <div class="border-t border-[var(--border)] pt-4 space-y-3">
-        <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Face Profile</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-          <video ref="videoRef" autoplay muted playsinline class="w-full h-40 rounded-[var(--radius-input)] bg-[var(--bg)] border border-[var(--border)] object-cover" />
-          <div class="space-y-2.5">
-            <label class="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer">
-              <input v-model="consentChecked" type="checkbox" class="accent-[var(--brand-500)]" />
-              <span>Biometric consent</span>
-            </label>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs font-semibold cursor-pointer" @click="cameraActive ? stopCamera() : startCamera()">
-                {{ cameraActive ? 'Stop Camera' : 'Start Camera' }}
-              </button>
-              <button type="button" :disabled="!consentChecked || !cameraActive || enrollment.busy" class="rounded-lg bg-[var(--brand-500)] hover:bg-[var(--brand-600)] px-4 py-2 text-xs font-bold uppercase text-[var(--on-brand)] disabled:opacity-40 cursor-pointer" @click="captureFace">
-                Capture Face
-              </button>
-            </div>
-            <p class="font-mono-tabular text-xs text-[var(--text-muted)]">Samples: {{ selected.faceProfile.samplesCount }}</p>
-            <p v-if="faceError" class="text-xs font-semibold text-[var(--danger)]">{{ faceError }}</p>
+        <FaceEnrollmentCard :person="selected" @enrolled="enrollment.fetchUsers(enrollment.page)" />
+
+        <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
+          <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Access History</h3>
+          <p v-if="!enrollment.history.length" class="text-xs text-[var(--text-muted)]">No access logs for this person.</p>
+          <div v-for="log in enrollment.history" :key="log.id" class="flex items-center justify-between gap-2 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs">
+            <span class="truncate font-mono-tabular text-[var(--text-muted)]">{{ formatDateTime(log.scannedAt) }} · {{ log.gateName }} · {{ log.direction }}</span>
+            <span :class="['shrink-0 font-bold uppercase', log.decision === 'GRANTED' ? 'text-[var(--success)]' : 'text-[var(--danger)]']">{{ log.decision }}</span>
           </div>
-        </div>
-      </div>
+        </section>
+      </template>
+      <p v-else class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-6 text-sm text-[var(--text-muted)]">
+        Select a person to view their profile.
+      </p>
+    </div>
 
-      <div class="border-t border-[var(--border)] pt-4 space-y-2">
-        <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Access History</h3>
-        <p v-if="!enrollment.history.length" class="text-xs text-[var(--text-muted)]">No access logs for this person.</p>
-        <div v-for="log in enrollment.history" :key="log.id" class="flex items-center justify-between rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-xs">
-          <span class="font-mono-tabular">{{ formatDateTime(log.scannedAt) }} · {{ log.gateName }} · {{ log.direction }} · {{ log.credentialType }}</span>
-          <span :class="['font-bold uppercase', log.decision === 'GRANTED' ? 'text-[var(--success)]' : 'text-[var(--danger)]']">
-            {{ log.decision }} · {{ log.reason }}
-          </span>
-        </div>
-      </div>
-    </section>
+    <AddPersonModal :open="addOpen" :busy="enrollment.busy" @close="addOpen = false" @save="savePerson" />
+    <AddPersonModal :open="editOpen" :person="selected" :busy="enrollment.busy" @close="editOpen = false" @save="savePerson" />
+    <ImportCsvModal :open="importOpen" @close="importOpen = false" @imported="enrollment.fetchUsers(1)" />
   </div>
 </template>

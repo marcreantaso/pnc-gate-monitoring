@@ -28,6 +28,9 @@ class CamerasController extends Controller
     {
         $this->authorize('create', Camera::class);
         $data = $request->validated();
+        $data['source_type'] = $data['source_type'] ?? 'webcam';
+        $data['rotation'] = $data['rotation'] ?? 0;
+        $data['mirror'] = $data['mirror'] ?? false;
         $data['rtsp_url_encrypted'] = $data['rtsp_url'] ?? null;
         unset($data['rtsp_url']);
         $camera = Camera::create($data);
@@ -39,6 +42,9 @@ class CamerasController extends Controller
     {
         $this->authorize('update', $camera);
         $data = $request->validated();
+        $data['source_type'] = $data['source_type'] ?? $camera->source_type ?? 'webcam';
+        $data['rotation'] = $data['rotation'] ?? $camera->rotation ?? 0;
+        $data['mirror'] = $data['mirror'] ?? $camera->mirror ?? false;
         if ($request->filled('rtsp_url')) {
             $data['rtsp_url_encrypted'] = $data['rtsp_url'];
         }
@@ -64,6 +70,83 @@ class CamerasController extends Controller
         ], $request);
 
         return response()->json(['data' => $cameras->viewToken($camera)]);
+    }
+
+    public function features(): JsonResponse
+    {
+        $this->authorize('viewAny', Camera::class);
+
+        return response()->json(['data' => [
+            'yoloEnabled' => (bool) config('gate.vision.yolo_enabled'),
+        ]]);
+    }
+
+    public function recognitionToken(Request $request, CameraService $cameras, SecurityLogService $audit, \App\Services\VisionClientService $vision): JsonResponse
+    {
+        $this->authorize('viewAny', Camera::class);
+        $canSeeIdentities = $request->user()->can('viewIdentities', Camera::class);
+
+        $sourceConfig = ['source_id' => 'webcam', 'type' => 'webcam', 'url' => null, 'rotation' => 0, 'mirror' => false];
+        $subject = null;
+        if ($request->filled('camera_id')) {
+            $camera = Camera::findOrFail($request->integer('camera_id'));
+            $subject = $camera;
+            $sourceConfig = $cameras->sourceConfig($camera);
+            if ($sourceConfig['type'] === 'stream' && empty($sourceConfig['url'])) {
+                return response()->json(['message' => 'This camera has no stream URL configured.'], 422);
+            }
+        }
+
+        // Only the vision service opens cameras; ask it (server-to-server)
+        // to open this source before handing the browser the stream URL.
+        $vision->openSource($sourceConfig);
+
+        $audit->record(SecurityEventType::FootageViewed, $request->user(), $subject, [
+            'source' => 'recognition',
+            'source_id' => $sourceConfig['source_id'],
+            'can_see_identities' => $canSeeIdentities,
+        ], $request);
+        if ($canSeeIdentities) {
+            $audit->record(SecurityEventType::CameraIdentityViewed, $request->user(), $subject, [
+                'source' => 'recognition',
+                'source_id' => $sourceConfig['source_id'],
+            ], $request);
+        }
+
+        $token = $cameras->recognitionToken($canSeeIdentities, $sourceConfig['source_id']);
+        $galleryCount = \App\Models\FaceProfile::query()
+            ->whereNotNull('consented_at')
+            ->where('samples_count', '>', 0)
+            ->where('model', config('gate.face.model'))
+            ->count();
+
+        return response()->json(['data' => [
+            ...$token,
+            'galleryCount' => $galleryCount,
+        ]]);
+    }
+
+    public function testConnection(Request $request, \App\Services\VisionClientService $vision): JsonResponse
+    {
+        $this->authorize('viewAny', Camera::class);
+
+        $data = $request->validate([
+            'source_type' => ['required', \Illuminate\Validation\Rule::in(['webcam', 'stream'])],
+            'rtsp_url' => ['nullable', 'string', 'max:2048', \Illuminate\Validation\Rule::requiredIf($request->input('source_type') === 'stream'), new \App\Rules\PrivateStreamUrl],
+            'rotation' => ['nullable', 'integer', \Illuminate\Validation\Rule::in([0, 90, 180, 270])],
+            'mirror' => ['sometimes', 'boolean'],
+        ], [], [
+            'rtsp_url' => 'stream URL',
+        ]);
+
+        $result = $vision->testSource([
+            'type' => $data['source_type'],
+            'url' => $data['rtsp_url'] ?? null,
+            'rotation' => (int) ($data['rotation'] ?? 0),
+            'mirror' => (bool) ($data['mirror'] ?? false),
+        ]);
+
+        return response()->json(['data' => $result]);
     }
 
     public function events(Request $request): JsonResponse
@@ -110,6 +193,9 @@ class CamerasController extends Controller
             'gatewayStreamKey' => $camera->gateway_stream_key,
             'enabled' => (bool) $camera->enabled,
             'status' => $cameras->statusFor($camera),
+            'sourceType' => $camera->source_type ?? 'webcam',
+            'rotation' => (int) ($camera->rotation ?? 0),
+            'mirror' => (bool) ($camera->mirror ?? false),
             'lineConfig' => $camera->line_config,
             'hasRtspUrl' => !empty($camera->rtsp_url_encrypted),
         ];

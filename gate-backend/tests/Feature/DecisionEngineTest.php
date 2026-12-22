@@ -42,6 +42,8 @@ beforeEach(function () {
     FaceProfile::create([
         'user_id' => $this->student->id,
         'embedding' => decisionEmbedding(),
+        'model' => 'sface',
+        'model_version' => '2021dec',
         'samples_count' => 1,
         'consented_at' => now(),
     ]);

@@ -2,7 +2,7 @@ import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
 import { API_BASE_URL } from './api';
 
-export type RealtimeStatus = 'live' | 'reconnecting' | 'unavailable';
+export type RealtimeStatus = 'live' | 'connecting' | 'reconnecting' | 'offline' | 'unavailable';
 export type RealtimeCallback = (payload: { id?: number }) => void;
 
 interface EchoInstance {
@@ -17,10 +17,18 @@ interface EchoInstance {
   disconnect(): void;
 }
 
+const OFFLINE_AFTER_MS = 15000;
+
 let echo: EchoInstance | null = null;
+let attachedEcho: EchoInstance | null = null;
 let recreating = false;
 let watchdogStarted = false;
+let enabled = false;
 let pusherState = '';
+let everConnected = false;
+let failureReason = '';
+let offlineTimer: number | undefined;
+let offlineWarned = false;
 let status: RealtimeStatus = 'unavailable';
 const listeners = new Map<string, Map<string, Set<RealtimeCallback>>>();
 const statusListeners = new Set<(s: RealtimeStatus) => void>();
@@ -33,10 +41,68 @@ export function getRealtimeStatus(): RealtimeStatus {
   return status;
 }
 
+export function getRealtimeFailureReason(): string {
+  return failureReason;
+}
+
+function clearOfflineTimer() {
+  if (offlineTimer !== undefined) window.clearTimeout(offlineTimer);
+  offlineTimer = undefined;
+}
+
 function setStatus(next: RealtimeStatus) {
+  if (next === 'live' || next === 'unavailable') {
+    clearOfflineTimer();
+    if (next === 'live') {
+      failureReason = '';
+      offlineWarned = false;
+    }
+  } else if (next === 'connecting' || next === 'reconnecting') {
+    if (offlineTimer === undefined) {
+      offlineTimer = window.setTimeout(() => {
+        offlineTimer = undefined;
+        if (status !== 'live' && status !== 'unavailable') {
+          setStatus('offline');
+        }
+      }, OFFLINE_AFTER_MS);
+    }
+  } else if (next === 'offline' && !offlineWarned) {
+    offlineWarned = true;
+    console.warn(
+      `[realtime] Live updates unavailable (${failureReason || 'connection failed'}). Falling back to polling every 5 seconds.`,
+    );
+  }
+
   if (status === next) return;
   status = next;
   statusListeners.forEach((cb) => cb(next));
+}
+
+export function enableRealtime(): void {
+  enabled = true;
+  if (!realtimeAvailable()) {
+    failureReason = 'VITE_REVERB_APP_KEY is not configured in gate-frontend/.env';
+    setStatus('offline');
+    return;
+  }
+  ensureEcho();
+}
+
+export function disableRealtime(): void {
+  enabled = false;
+  clearOfflineTimer();
+  try {
+    echo?.disconnect();
+  } catch {
+    // best effort: the old connection is already dead
+  }
+  echo = null;
+  attachedEcho = null;
+  pusherState = '';
+  everConnected = false;
+  failureReason = '';
+  offlineWarned = false;
+  setStatus('unavailable');
 }
 
 export function onRealtimeStatus(cb: (s: RealtimeStatus) => void): () => void {
@@ -48,8 +114,11 @@ export function onRealtimeStatus(cb: (s: RealtimeStatus) => void): () => void {
 }
 
 function registerListeners(instance: EchoInstance) {
+  if (attachedEcho === instance) return;
+  attachedEcho = instance;
   listeners.forEach((byEvent, channel) => {
     byEvent.forEach((callbacks, event) => {
+      if (callbacks.size === 0) return;
       const registered = callbacks;
       instance.private(channel).listen(event, (payload) => {
         registered.forEach((fn) => fn(payload));
@@ -68,13 +137,14 @@ function recreateEcho() {
       // best effort: the old connection is already dead
     }
     echo = null;
+    attachedEcho = null;
     ensureEcho();
     recreating = false;
   }, 2000);
 }
 
 function ensureEcho(): EchoInstance | null {
-  if (!realtimeAvailable()) return null;
+  if (!enabled || !realtimeAvailable()) return null;
   if (echo) return echo;
 
   (window as unknown as { Pusher: typeof Pusher }).Pusher = Pusher;
@@ -121,17 +191,28 @@ function ensureEcho(): EchoInstance | null {
   echo.connector.pusher.connection.bind('state_change', ({ current: state }) => {
     pusherState = state;
     if (state === 'connected') {
+      everConnected = true;
       setStatus('live');
       return;
     }
-    setStatus('reconnecting');
+    failureReason = `pusher state: ${state}`;
+    if ((state === 'connecting' || state === 'initialized') && !everConnected) {
+      setStatus('connecting');
+    } else {
+      setStatus('reconnecting');
+    }
     if (state === 'failed') recreateEcho();
   });
 
   if (!watchdogStarted) {
     watchdogStarted = true;
     window.setInterval(() => {
-      if (status === 'reconnecting' && echo && ['disconnected', 'failed', 'unavailable'].includes(pusherState)) {
+      if (
+        enabled &&
+        (status === 'reconnecting' || status === 'offline' || status === 'connecting') &&
+        echo &&
+        ['disconnected', 'failed', 'unavailable'].includes(pusherState)
+      ) {
         const pusher = echo.connector.pusher as unknown as { connect?: () => void };
         pusher.connect?.();
       }
@@ -144,9 +225,6 @@ function ensureEcho(): EchoInstance | null {
 }
 
 export function onRealtime(channel: string, event: string, cb: RealtimeCallback): () => void {
-  const instance = ensureEcho();
-  if (!instance) return () => undefined;
-
   let byEvent = listeners.get(channel);
   if (!byEvent) {
     byEvent = new Map();
@@ -160,7 +238,12 @@ export function onRealtime(channel: string, event: string, cb: RealtimeCallback)
   }
   callbacks.add(cb);
 
-  if (isNewBinding) {
+  const hadEcho = echo !== null;
+  const instance = ensureEcho();
+  if (instance && isNewBinding && hadEcho) {
+    // Echo already existed (its creation attached existing bindings);
+    // attach only this new binding. A freshly created Echo attached
+    // everything via registerListeners inside ensureEcho.
     const registered = callbacks;
     instance.private(channel).listen(event, (payload) => {
       registered.forEach((fn) => fn(payload));

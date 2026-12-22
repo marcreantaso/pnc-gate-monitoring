@@ -42,6 +42,7 @@ class GateTerminalController extends Controller
                     ->where('type', $type)
                     ->where('value', $request->string('credential_value'))
                     ->where('active', true)
+                    ->whereNull('archived_at')
                     ->first();
 
                 if ($credential && $type === CredentialType::Qr && $qr->isSigned($credential->value)
@@ -85,7 +86,10 @@ class GateTerminalController extends Controller
             function () use ($request, $decisionService) {
                 $gate = Gate::findOrFail($request->integer('gate_id'));
                 $direction = GateDirection::from($request->string('direction')->toString());
-                $embedding = array_map('floatval', $request->input('embedding'));
+                $embedding = $this->resolveEmbedding($request);
+                if ($embedding instanceof \Illuminate\Http\JsonResponse) {
+                    return [$embedding->getStatusCode(), $embedding->getData(true), false];
+                }
 
                 $result = $decisionService->verify(
                     $request->string('attempt_token')->toString(),
@@ -105,6 +109,46 @@ class GateTerminalController extends Controller
                 return [200, $body, $result['decision'] !== 'RETRY'];
             },
         );
+    }
+
+    /**
+     * @return array<int, float>|\Illuminate\Http\JsonResponse
+     */
+    private function resolveEmbedding(\App\Http\Requests\GateVerifyRequest $request): array|\Illuminate\Http\JsonResponse
+    {
+        $frameBase64 = $request->input('frame_base64');
+        if (!is_string($frameBase64) || $frameBase64 === '') {
+            return array_map('floatval', $request->input('embedding') ?? []);
+        }
+
+        $jpeg = base64_decode($frameBase64, true);
+        if ($jpeg === false || $jpeg === '') {
+            return response()->json([
+                'decision' => 'ERROR',
+                'reason' => 'FACE_FRAME_INVALID',
+                'message' => 'The captured face frame could not be read. Please retry.',
+            ], 422);
+        }
+
+        try {
+            $embedded = app(\App\Services\VisionClientService::class)->embedJpeg($jpeg);
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'decision' => 'ERROR',
+                'reason' => 'FACE_SERVICE_UNAVAILABLE',
+                'message' => $e->getMessage(),
+            ], 503);
+        }
+
+        if (!$embedded['ok'] || $embedded['embedding'] === null) {
+            return response()->json([
+                'decision' => 'RETRY',
+                'reason' => 'FACE_QUALITY',
+                'message' => $embedded['reason'] ?? 'No usable face found in the frame.',
+            ], 200);
+        }
+
+        return $embedded['embedding'];
     }
 
     public function override(OverrideGateRequest $request, AccessDecisionService $decisionService): JsonResponse

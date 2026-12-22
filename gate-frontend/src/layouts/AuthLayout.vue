@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-screen md:h-screen flex flex-col md:flex-row bg-[var(--bg)] text-[var(--text)]">
-    <aside class="hidden md:block md:w-2/3 md:h-full relative overflow-hidden">
+    <aside class="hidden md:block md:w-1/2 lg:w-[58%] md:h-full relative overflow-hidden">
       <slot name="hero" />
     </aside>
 

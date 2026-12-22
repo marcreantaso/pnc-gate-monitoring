@@ -5,7 +5,7 @@ Run steps and access decision order: [README.md](README.md). Current task state:
 ## Stack
 
 - Vue 3 + TypeScript + Vite + Tailwind CSS v4 (`gate-frontend/` in the monorepo); Laravel backend in `../gate-backend/`.
-- Pinia stores, Vue Router, `@vladmandic/face-api` for face matching in the browser.
+- Pinia stores, Vue Router, `@vladmandic/face-api` for liveness/presence hints in the browser; face embeddings are computed server-side by the OpenCV service in `../gate-vision/`.
 
 ## Structure
 
@@ -30,6 +30,11 @@ Run steps and access decision order: [README.md](README.md). Current task state:
 - Resizing, recolouring, or redrawing the seal or wordmark text.
 - Committing to `main`; staging files outside the task scope.
 - Never commit vendor, node_modules, or .env, and check the staged file count before every commit.
+- Never show a name on the camera view without verification (threshold + margin + 3-of-5 vote); prefer “Unknown” over a guess.
+- YOLO stays off unless `YOLO_ENABLED` is explicitly set; the default (`false`) must load no YOLO/ONNX detection models and write no `camera_events`.
+- Never commit models (`.onnx`/`.pt`), venvs, or `.env` files — they are local-only and gitignored.
+- Only the OpenCV service (`gate-vision`) opens cameras; pages consume its stream and never open a device themselves.
+- Stream URLs must be private LAN addresses (`rtsp://`/`http://` to RFC1918/loopback/mDNS only) — public addresses are rejected.
 
 ## Verify before done
 

@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\EnrollmentController;
 use App\Http\Controllers\Api\V1\GateConfigController;
 use App\Http\Controllers\Api\V1\AlertsController;
 use App\Http\Controllers\Api\V1\CamerasController;
+use App\Http\Controllers\Api\V1\InternalFaceController;
 use App\Http\Controllers\Api\V1\VisionIngestController;
 use App\Http\Controllers\Api\V1\GateTerminalController;
 use App\Http\Controllers\Api\V1\GatesController;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 Route::post('/internal/camera-events', [VisionIngestController::class, 'store'])->middleware('throttle:300,1');
+Route::get('/internal/face-gallery', [InternalFaceController::class, 'gallery'])->middleware('throttle:60,1');
 
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
@@ -40,6 +42,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/gates/{gate}/heartbeats', [GatesController::class, 'heartbeats']);
     Route::post('/gates/{gate}/heartbeats', [GatesController::class, 'recordHeartbeat']);
     Route::post('/gates/{gate}/emergency-release', [GatesController::class, 'emergencyRelease'])->middleware('throttle:gate');
+    Route::post('/cameras/recognition-token', [CamerasController::class, 'recognitionToken']);
+    Route::post('/cameras/test-connection', [CamerasController::class, 'testConnection']);
+    Route::get('/cameras/features', [CamerasController::class, 'features']);
     Route::get('/cameras', [CamerasController::class, 'index']);
     Route::post('/cameras', [CamerasController::class, 'store']);
     Route::put('/cameras/{camera}', [CamerasController::class, 'update']);
@@ -63,8 +68,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     Route::get('/users', [EnrollmentController::class, 'index']);
     Route::post('/users', [EnrollmentController::class, 'storeUser']);
+    Route::patch('/users/{user}', [EnrollmentController::class, 'updateUser']);
     Route::post('/users/{user}/credentials', [EnrollmentController::class, 'storeCredential']);
     Route::patch('/users/{user}/credentials/{credential}/toggle', [EnrollmentController::class, 'toggleCredential']);
+    Route::patch('/users/{user}/credentials/{credential}/archive', [EnrollmentController::class, 'archiveCredential']);
+    Route::delete('/users/{user}/credentials/{credential}', [EnrollmentController::class, 'destroyCredential']);
     Route::post('/users/{user}/face-profile', [EnrollmentController::class, 'enrollFace']);
     Route::patch('/users/{user}/status', [EnrollmentController::class, 'toggleStatus']);
     Route::patch('/users/{user}/credentials/{credential}/revoke', [EnrollmentController::class, 'revokeCredential']);

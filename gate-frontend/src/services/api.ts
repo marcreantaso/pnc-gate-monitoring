@@ -113,9 +113,25 @@ export const gateApi = {
     return data;
   },
 
-  async getUsers(params?: { page?: number; perPage?: number }): Promise<{ users: PersonRecord[]; meta: PaginationMeta }> {
+  async getUsers(params?: {
+    page?: number;
+    perPage?: number;
+    search?: string;
+    department?: string;
+    program?: string;
+    yearLevel?: string;
+    status?: string;
+  }): Promise<{ users: PersonRecord[]; meta: PaginationMeta }> {
     const { data } = await http.get<{ data: PersonRecord[]; meta: { current_page: number; last_page: number; per_page: number; total: number } }>('/api/users', {
-      params: { page: params?.page || undefined, per_page: params?.perPage || undefined },
+      params: {
+        page: params?.page || undefined,
+        per_page: params?.perPage || undefined,
+        search: params?.search || undefined,
+        department: params?.department || undefined,
+        program: params?.program || undefined,
+        year_level: params?.yearLevel || undefined,
+        status: params?.status || undefined,
+      },
     });
     return {
       users: data.data,
@@ -161,6 +177,30 @@ export const gateApi = {
     return data.data;
   },
 
+  async updateUser(
+    userId: number,
+    payload: {
+      displayId?: string;
+      fullName?: string;
+      email?: string;
+      department?: string;
+      program?: string | null;
+      yearLevel?: string | null;
+      section?: string | null;
+    }
+  ): Promise<PersonRecord> {
+    const { data } = await http.patch<{ data: PersonRecord }>(`/api/users/${userId}`, {
+      display_id: payload.displayId,
+      full_name: payload.fullName,
+      email: payload.email,
+      department: payload.department,
+      program: payload.program,
+      year_level: payload.yearLevel,
+      section: payload.section,
+    });
+    return data.data;
+  },
+
   async toggleCredential(userId: number, credentialId: number): Promise<PersonRecord> {
     const { data } = await http.patch<{ data: PersonRecord }>(
       `/api/users/${userId}/credentials/${credentialId}/toggle`
@@ -171,11 +211,33 @@ export const gateApi = {
   async enrollFace(
     userId: number,
     consented: boolean,
-    embedding: number[]
+    frame: Blob
   ): Promise<PersonRecord> {
-    const { data } = await http.post<{ data: PersonRecord }>(`/api/users/${userId}/face-profile`, {
-      consented,
-      embedding,
+    const form = new FormData();
+    form.append('frame', frame, 'frame.jpg');
+    form.append('consented', consented ? '1' : '0');
+    const { data } = await http.post<{ data: PersonRecord }>(`/api/users/${userId}/face-profile`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data.data;
+  },
+
+  async getCamerasFeatures(): Promise<{ yoloEnabled: boolean }> {
+    const { data } = await http.get<{ data: { yoloEnabled: boolean } }>('/api/cameras/features');
+    return data.data;
+  },
+
+  async getRecognitionToken(cameraId?: number): Promise<{ token: string; wsUrl: string; expiresAt: string; canSeeIdentities: boolean; galleryCount: number; source: string }> {
+    const { data } = await http.post<{ data: { token: string; wsUrl: string; expiresAt: string; canSeeIdentities: boolean; galleryCount: number; source: string } }>('/api/cameras/recognition-token', cameraId ? { camera_id: cameraId } : {});
+    return data.data;
+  },
+
+  async testCameraConnection(payload: { sourceType: 'webcam' | 'stream'; rtspUrl?: string; rotation: number; mirror: boolean }): Promise<import('../types').SourceTestResult> {
+    const { data } = await http.post<{ data: import('../types').SourceTestResult }>('/api/cameras/test-connection', {
+      source_type: payload.sourceType,
+      rtsp_url: payload.rtspUrl || undefined,
+      rotation: payload.rotation,
+      mirror: payload.mirror,
     });
     return data.data;
   },
@@ -198,6 +260,20 @@ export const gateApi = {
 
   async toggleUserStatus(userId: number): Promise<PersonRecord> {
     const { data } = await http.patch<{ data: PersonRecord }>(`/api/users/${userId}/status`);
+    return data.data;
+  },
+
+  async archiveCredential(userId: number, credentialId: number): Promise<PersonRecord> {
+    const { data } = await http.patch<{ data: PersonRecord }>(
+      `/api/users/${userId}/credentials/${credentialId}/archive`
+    );
+    return data.data;
+  },
+
+  async deleteCredential(userId: number, credentialId: number): Promise<PersonRecord> {
+    const { data } = await http.delete<{ data: PersonRecord }>(
+      `/api/users/${userId}/credentials/${credentialId}`
+    );
     return data.data;
   },
 
@@ -352,11 +428,14 @@ export const gateApi = {
     return data.data;
   },
 
-  async createCamera(payload: { name: string; gateId: number | null; rtspUrl: string; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
+  async createCamera(payload: { name: string; gateId: number | null; sourceType: 'webcam' | 'stream'; rtspUrl: string; rotation: number; mirror: boolean; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
     const { data } = await http.post<{ data: CameraRecord }>('/api/cameras', {
       name: payload.name,
       gate_id: payload.gateId,
-      rtsp_url: payload.rtspUrl,
+      source_type: payload.sourceType,
+      rtsp_url: payload.rtspUrl || undefined,
+      rotation: payload.rotation,
+      mirror: payload.mirror,
       gateway_stream_key: payload.gatewayStreamKey,
       enabled: payload.enabled,
       line_config: payload.lineConfig,
@@ -364,11 +443,14 @@ export const gateApi = {
     return data.data;
   },
 
-  async updateCamera(id: number, payload: { name: string; gateId: number | null; rtspUrl: string; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
+  async updateCamera(id: number, payload: { name: string; gateId: number | null; sourceType: 'webcam' | 'stream'; rtspUrl: string; rotation: number; mirror: boolean; gatewayStreamKey: string; enabled: boolean; lineConfig: CameraRecord['lineConfig'] }): Promise<CameraRecord> {
     const { data } = await http.put<{ data: CameraRecord }>(`/api/cameras/${id}`, {
       name: payload.name,
       gate_id: payload.gateId,
+      source_type: payload.sourceType,
       rtsp_url: payload.rtspUrl || undefined,
+      rotation: payload.rotation,
+      mirror: payload.mirror,
       gateway_stream_key: payload.gatewayStreamKey,
       enabled: payload.enabled,
       line_config: payload.lineConfig,
@@ -405,8 +487,8 @@ export const gateApi = {
     const s = data.data;
     return {
       campusName: String(s.campus_name ?? ''),
-      faceStrictThreshold: Number(s.face_strict_threshold ?? 0),
-      faceLooseThreshold: Number(s.face_loose_threshold ?? 0),
+      faceCosineThreshold: Number(s.face_cosine_threshold ?? 0),
+      faceMargin: Number(s.face_margin ?? 0),
       attemptTokenTtl: Number(s.attempt_token_ttl ?? 0),
       accessLogRetentionDays: Number(s.access_log_retention_days ?? 0),
       snapshotRetentionDays: Number(s.snapshot_retention_days ?? 0),
@@ -421,8 +503,8 @@ export const gateApi = {
   async updateSettings(payload: SettingsRecord): Promise<SettingsRecord> {
     const { data } = await http.put<{ data: Record<string, unknown> }>('/api/settings', {
       campus_name: payload.campusName,
-      face_strict_threshold: payload.faceStrictThreshold,
-      face_loose_threshold: payload.faceLooseThreshold,
+      face_cosine_threshold: payload.faceCosineThreshold,
+      face_margin: payload.faceMargin,
       attempt_token_ttl: payload.attemptTokenTtl,
       access_log_retention_days: payload.accessLogRetentionDays,
       snapshot_retention_days: payload.snapshotRetentionDays,
@@ -435,8 +517,8 @@ export const gateApi = {
     const s = data.data;
     return {
       campusName: String(s.campus_name ?? ''),
-      faceStrictThreshold: Number(s.face_strict_threshold ?? 0),
-      faceLooseThreshold: Number(s.face_loose_threshold ?? 0),
+      faceCosineThreshold: Number(s.face_cosine_threshold ?? 0),
+      faceMargin: Number(s.face_margin ?? 0),
       attemptTokenTtl: Number(s.attempt_token_ttl ?? 0),
       accessLogRetentionDays: Number(s.access_log_retention_days ?? 0),
       snapshotRetentionDays: Number(s.snapshot_retention_days ?? 0),
@@ -485,7 +567,8 @@ export const gateApi = {
     attemptToken: string;
     gateId: number;
     direction: Direction;
-    embedding: number[];
+    embedding?: number[];
+    frameBase64?: string;
     livenessPassed?: boolean;
     idempotencyKey?: string;
   }): Promise<VerifyResponse> {
@@ -493,7 +576,7 @@ export const gateApi = {
       attempt_token: payload.attemptToken,
       gate_id: payload.gateId,
       direction: payload.direction,
-      embedding: payload.embedding,
+      ...(payload.frameBase64 ? { frame_base64: payload.frameBase64 } : { embedding: payload.embedding }),
       liveness_passed: payload.livenessPassed ?? false,
     }, payload.idempotencyKey ? { headers: { 'Idempotency-Key': payload.idempotencyKey } } : undefined);
     return data;

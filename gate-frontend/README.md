@@ -7,14 +7,14 @@ Web frontend for the PnC Gate Access system: admin login, gate terminal (barcode
 Backend must be serving at `VITE_API_BASE_URL` (default `http://localhost:8000`), then from this directory:
 
 ```bash
-cp .env.example .env   # sets VITE_API_BASE_URL=http://localhost:8000
+printf 'VITE_API_BASE_URL=http://localhost:8000\n' > .env
 npm install
 npm run dev            # http://localhost:5173 (PORT env var overrides)
 npm run build          # production build
 npm run lint           # tsc --noEmit
 ```
 
-Open **http://localhost:5173** in the browser — that is the website. `localhost:8000` is the Laravel API only (no website UI there). Running `npm run dev` from the repository root serves the same frontend on port 5173.
+Open **http://localhost:5173** in the browser — that is the website. `localhost:8000` is the Laravel API only (no website UI there). Always run frontend commands from this `gate-frontend/` directory — there is no root workspace; `npm ci` must run here, where `package-lock.json` lives.
 
 If the page is blank/white: stop both dev servers, restart them as above, and hard-refresh the browser (Ctrl+Shift+R). A long-running dev server with a stale tab can show a blank page after dependencies change; check the browser Console/Network tabs and the Vite terminal for errors if it persists.
 
@@ -28,11 +28,23 @@ composer install
 php artisan key:generate
 php artisan migrate --seed  # creates settings + one initial admin from SEED_ADMIN_* in .env (set SEED_ADMIN_PASSWORD first)
 php artisan serve           # API on http://localhost:8000
-php artisan queue:work      # required: gate commands (separate terminal)
+php artisan queue:work --sleep=1  # required: gate commands + broadcasts (separate terminal; --sleep=1 keeps live updates within ~2s)
 php artisan schedule:work   # required: hourly snapshots, retention, audit check, nightly backup (or a cron running schedule:run every minute)
-php artisan reverb:start    # required for live updates: WebSocket server (set REVERB_* + BROADCAST_CONNECTION=pusher + VITE_REVERB_* in gate-frontend/.env; UI shows "Reconnecting…" and polls every 5s when it is stopped)
+php artisan reverb:start    # required for live updates: WebSocket server (backend REVERB_* + BROADCAST_CONNECTION=reverb; matching VITE_REVERB_APP_KEY/HOST/PORT/SCHEME in gate-frontend/.env, then restart Vite; UI shows "Reconnecting…" while retrying, then "Live updates off…" and polls every 5s when Reverb is stopped)
+# OpenCV face service (required for enrollment/terminal face embeddings + camera recognition; see gate-vision/README.md):
+cd ../gate-vision && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && export VISION_INTERNAL_SECRET=<same value as backend .env>  # then download YuNet+SFace models into models/
+python3 main.py             # YOLO_ENABLED=false (default): OpenCV only, nothing YOLO loads
 npm run build               # from gate-frontend/
 ```
+
+### iPhone as a camera source
+
+Only the OpenCV service opens cameras, so a phone works by giving the service a stream URL (Cameras → Add Camera → source “Stream URL (IP camera or phone)”):
+
+1. Put the iPhone and the laptop on the **same network** (home Wi-Fi works; campus Wi-Fi often blocks device-to-device traffic — use the phone’s hotspot there). Reserve a DHCP lease for the iPhone if your router allows it, so its address stays stable.
+2. Install an iPhone app that serves a camera stream over the LAN (MJPEG or RTSP) **or** pushes to a local MediaMTX — verify the specific app’s store listing at install time; start it and note the URL it shows (for example `rtsp://192.168.1.50:554/stream1` or `http://192.168.1.50:8080/video`). Never paste real camera passwords into chat/tickets; the URL is stored encrypted and masked in the UI.
+3. iPhone settings: Auto-Lock → Never while streaming, orientation locked, H.264 (not HEVC), 1280×720, plugged into power, Low Power Mode off.
+4. In PnCGA: Cameras → Add Camera → **Stream URL**, paste the URL, set Rotation/Mirror if needed, click **Test connection** (pass/fail + resolution + fps + preview). Save, then use the camera in Enrollment (source selector) or the live recognition view. If the phone locks, drops off Wi-Fi, or sleeps, the service shows “Camera offline” and reconnects automatically when it returns — the laptop webcam keeps working independently.
 
 Gate controllers use the real driver only. Until a controller protocol is configured and tested on the actual hardware, gate commands report as failed/not connected — there is no simulated mode. Cameras likewise show “Not connected” until a real RTSP stream is configured and reachable through the gateway.
 
@@ -71,8 +83,8 @@ php artisan security:prune-retention # deletes access_logs older than the retent
 
 ## Licenses
 
-- YOLO models (Ultralytics) are licensed under **AGPL-3.0** and are used only by the optional `gate-vision/` Python worker — confirm compliance or obtain a commercial license before closed-source/commercial deployment.
-- No InsightFace models are used anywhere in this project; face verification uses the bundled in-browser face-api models.
+- Face detection/recognition models are from the OpenCV Zoo: YuNet (`face_detection_yunet_2023mar.onnx`, **MIT**) and SFace (`face_recognition_sface_2021dec.onnx`, **Apache-2.0**). Model files are downloaded locally into `gate-vision/models/` and are **never committed** (SHA-256 in `gate-vision/README.md`).
+- YOLO (Ultralytics, **AGPL-3.0**) is **disabled by default** (`YOLO_ENABLED=false`); the legacy worker in `gate-vision/yolo_worker.py` runs only when the flag is explicitly set. No InsightFace models are used anywhere in this project.
 
 ## Backup and restore
 
@@ -100,5 +112,5 @@ Scheduled maintenance (see `routes/console.php`): `presence:snapshot` hourly, `s
 - Keep `.env`, `vendor/`, and `node_modules/` out of git; check the staged file count before every commit.
 - Set a strong `VISION_INTERNAL_SECRET`; rotate it and camera/gateway credentials if ever exposed.
 - Run `php artisan audit:verify` and `php artisan security:prune-retention` on a schedule (e.g. cron); back up MySQL and test restores.
-- Review YOLO (AGPL-3.0) license obligations before commercial use of `gate-vision/`; no InsightFace models are used.
+- Keep `YOLO_ENABLED=false` unless the AGPL-3.0 obligations of the legacy YOLO worker are accepted; no InsightFace models are used. Never show a face name without verification — “Unknown” preferred over a guess.
 - Run `composer audit` and `npm audit` regularly and update dependencies.

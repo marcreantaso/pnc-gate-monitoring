@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class FaceProfile extends Model
 {
-    protected $fillable = ['user_id', 'embedding', 'samples_count', 'consented_at'];
+    protected $fillable = ['user_id', 'embedding', 'samples_count', 'consented_at', 'model', 'model_version'];
 
     protected function casts(): array
     {

@@ -10,18 +10,31 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
   const page = ref(1);
   const lastPage = ref(1);
   const total = ref(0);
+  const perPage = ref(25);
   const busy = ref(false);
   const error = ref('');
+
+  const filters = ref<{ search: string; department: string; program: string; yearLevel: string; status: string }>({
+    search: '', department: '', program: '', yearLevel: '', status: '',
+  });
 
   async function fetchUsers(targetPage = 1) {
     loading.value = true;
     error.value = '';
     try {
-      const result = await gateApi.getUsers({ page: targetPage });
+      const result = await gateApi.getUsers({
+        page: targetPage,
+        search: filters.value.search || undefined,
+        department: filters.value.department || undefined,
+        program: filters.value.program || undefined,
+        yearLevel: filters.value.yearLevel || undefined,
+        status: filters.value.status || undefined,
+      });
       users.value = result.users;
       page.value = result.meta.currentPage;
       lastPage.value = result.meta.lastPage;
       total.value = result.meta.total;
+      perPage.value = result.meta.perPage;
     } catch (err) {
       error.value = extractApiError(err, 'Failed to load people.');
     } finally {
@@ -54,6 +67,21 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     }
   }
 
+  async function updateUser(userId: number, payload: Parameters<typeof gateApi.updateUser>[1]): Promise<PersonRecord | null> {
+    busy.value = true;
+    error.value = '';
+    try {
+      const updated = await gateApi.updateUser(userId, payload);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+      return updated;
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to update profile.');
+      return null;
+    } finally {
+      busy.value = false;
+    }
+  }
+
   async function issueCredential(userId: number, type: CredentialType, value: string) {
     busy.value = true;
     error.value = '';
@@ -77,11 +105,11 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     }
   }
 
-  async function enrollFace(userId: number, consented: boolean, embedding: number[]) {
+  async function enrollFace(userId: number, consented: boolean, frame: Blob) {
     busy.value = true;
     error.value = '';
     try {
-      const updated = await gateApi.enrollFace(userId, consented, embedding);
+      const updated = await gateApi.enrollFace(userId, consented, frame);
       users.value = users.value.map((u) => (u.id === userId ? updated : u));
     } catch (err) {
       error.value = extractApiError(err, 'Unable to save face profile.');
@@ -97,6 +125,38 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
       users.value = users.value.map((u) => (u.id === userId ? updated : u));
     } catch (err) {
       error.value = extractApiError(err, 'Unable to change account status.');
+    }
+  }
+
+  const credentialBusyId = ref<number | null>(null);
+
+  async function archiveCredential(userId: number, credentialId: number): Promise<PersonRecord | null> {
+    credentialBusyId.value = credentialId;
+    error.value = '';
+    try {
+      const updated = await gateApi.archiveCredential(userId, credentialId);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+      return updated;
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to archive token.');
+      return null;
+    } finally {
+      credentialBusyId.value = null;
+    }
+  }
+
+  async function deleteCredential(userId: number, credentialId: number): Promise<PersonRecord | null> {
+    credentialBusyId.value = credentialId;
+    error.value = '';
+    try {
+      const updated = await gateApi.deleteCredential(userId, credentialId);
+      users.value = users.value.map((u) => (u.id === userId ? updated : u));
+      return updated;
+    } catch (err) {
+      error.value = extractApiError(err, 'Unable to delete token.');
+      return null;
+    } finally {
+      credentialBusyId.value = null;
     }
   }
 
@@ -129,5 +189,11 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     }
   }
 
-  return { users, history, loading, page, lastPage, total, busy, error, fetchUsers, createUser, issueCredential, toggleCredential, enrollFace, toggleStatus, revokeCredential, replaceCredential, loadHistory };
+  return {
+    filters,
+    credentialBusyId,
+    archiveCredential,
+    deleteCredential,
+    perPage,
+    updateUser, users, history, loading, page, lastPage, total, busy, error, fetchUsers, createUser, issueCredential, toggleCredential, enrollFace, toggleStatus, revokeCredential, replaceCredential, loadHistory };
 });

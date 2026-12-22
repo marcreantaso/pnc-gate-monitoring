@@ -1,0 +1,6 @@
+# Optional legacy YOLO worker (yolo_worker.py). Only needed when
+# YOLO_ENABLED=true. A default install does NOT include ultralytics.
+ultralytics>=8.2
+opencv-python-headless>=4.8
+numpy>=1.26
+requests>=2.31

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Credential extends Model
 {
-    protected $fillable = ['user_id', 'type', 'value', 'active', 'revoked_at', 'replaced_by_id'];
+    protected $fillable = ['user_id', 'type', 'value', 'active', 'revoked_at', 'replaced_by_id', 'archived_at'];
 
     protected function casts(): array
     {
@@ -16,6 +16,7 @@ class Credential extends Model
             'type' => CredentialType::class,
             'active' => 'boolean',
             'revoked_at' => 'datetime',
+            'archived_at' => 'datetime',
         ];
     }
 

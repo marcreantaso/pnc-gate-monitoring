@@ -11,6 +11,7 @@ const props = defineProps<{
 }>();
 
 const auth = useAuthStore();
+const base = import.meta.env.BASE_URL;
 const route = useRoute();
 
 const rail = computed(() => props.collapsed && !props.mobileOpen);
@@ -41,7 +42,7 @@ function isActive(to: string): boolean {
   >
     <div :class="['flex flex-col items-center gap-1.5 px-4 pt-6 pb-5 border-b border-[var(--sidebar-border)]', rail ? 'px-2' : '']">
       <img
-        src="/images/university-crest-transparent.png"
+        :src="`${base}images/university-crest-transparent.png`"
         alt="University of Cabuyao"
         :class="rail ? 'h-9 w-9' : 'h-14 w-14'"
         class="object-contain shrink-0 transition-all duration-200"

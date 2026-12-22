@@ -3,7 +3,9 @@ import { onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppSidebar from './components/layout/AppSidebar.vue';
 import AppTopbar from './components/layout/AppTopbar.vue';
+import ToastHost from './components/ui/ToastHost.vue';
 import { useRealtime } from './composables/useRealtime';
+import { disableRealtime, enableRealtime } from './services/realtime';
 import { useAlertsStore } from './stores/alerts';
 import { useAuthStore } from './stores/auth';
 
@@ -38,6 +40,18 @@ const { status: realtimeStatus } = useRealtime({
   onPoll: () => (auth.user ? alerts.refreshOpenCount() : undefined),
 });
 
+watch(
+  () => auth.user,
+  (user) => {
+    if (user) {
+      enableRealtime();
+    } else {
+      disableRealtime();
+    }
+  },
+  { immediate: true },
+);
+
 onMounted(() => {
   if (auth.user) {
     void alerts.refreshOpenCount();
@@ -51,15 +65,7 @@ onMounted(() => {
       ? 'h-screen flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-hidden'
       : 'min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]'"
   >
-    <AppTopbar v-if="auth.user" @toggle-sidebar="toggleSidebar" />
-
-    <div
-      v-if="auth.user && realtimeStatus === 'reconnecting'"
-      class="shrink-0 border-b border-[var(--border)] bg-[var(--surface-2)] px-4 py-1.5 text-center text-xs font-semibold text-[var(--warning)]"
-      role="status"
-    >
-      Reconnecting…
-    </div>
+    <AppTopbar v-if="auth.user" :realtime-status="realtimeStatus" @toggle-sidebar="toggleSidebar" />
 
     <div v-if="auth.user" class="flex flex-1 min-h-0">
       <AppSidebar :collapsed="sidebarCollapsed" :mobile-open="mobileSidebarOpen" />
@@ -71,7 +77,7 @@ onMounted(() => {
         @click="mobileSidebarOpen = false"
       />
 
-      <main class="flex-1 min-w-0 overflow-y-auto">
+      <main class="flex-1 min-w-0 overflow-y-auto overflow-x-hidden">
         <div class="max-w-6xl w-full mx-auto p-4 sm:p-6">
           <RouterView />
         </div>
@@ -81,5 +87,7 @@ onMounted(() => {
     <main v-else class="flex-1">
       <RouterView />
     </main>
+
+    <ToastHost />
   </div>
 </template>

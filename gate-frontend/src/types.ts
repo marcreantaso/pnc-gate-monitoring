@@ -11,6 +11,7 @@ export interface CredentialRecord {
   active: boolean;
   revokedAt: string | null;
   replacedById: number | null;
+  archivedAt: string | null;
 }
 
 export interface StudentImportReport {
@@ -21,6 +22,20 @@ export interface StudentImportReport {
 export interface FaceProfileRecord {
   consentedAt: string | null;
   samplesCount: number;
+  model: string | null;
+  modelVersion: string | null;
+  enrolled: boolean;
+  reenrollRequired: boolean;
+}
+
+export interface FaceDetection {
+  box: [number, number, number, number];
+  trackId: number;
+  state: 'recognized' | 'unknown' | 'checking';
+  identity: { displayId: string | null; name: string | null; program: string | null } | null;
+  quality?: { width: number; sharpness: number; frontal: boolean; ok: boolean; reason: string | null; brightness?: number };
+  match?: { score: number | null; margin: number | null; second: number | null };
+  coasted?: boolean;
 }
 
 export interface PersonRecord {
@@ -176,8 +191,20 @@ export interface CameraRecord {
   gatewayStreamKey: string;
   enabled: boolean;
   status: string;
+  sourceType: 'webcam' | 'stream';
+  rotation: number;
+  mirror: boolean;
   lineConfig: { x1: number; y1: number; x2: number; y2: number } | null;
   hasRtspUrl: boolean;
+}
+
+export interface SourceTestResult {
+  ok: boolean;
+  reason: string | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+  previewFrame: string | null;
 }
 
 export interface CameraEventRecord {
@@ -192,8 +219,8 @@ export interface CameraEventRecord {
 
 export interface SettingsRecord {
   campusName: string;
-  faceStrictThreshold: number;
-  faceLooseThreshold: number;
+  faceCosineThreshold: number;
+  faceMargin: number;
   attemptTokenTtl: number;
   accessLogRetentionDays: number;
   snapshotRetentionDays: number;

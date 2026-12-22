@@ -34,7 +34,7 @@ onMounted(load);
 <template>
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-lg font-extrabold tracking-tight text-[var(--text)]">Alerts</h1>
+      <h1 class="text-lg font-semibold tracking-wide text-[var(--text)]">Alerts</h1>
       <div class="flex gap-2">
         <select v-model="statusFilter" class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-sm text-[var(--text)]">
           <option value="">All Statuses</option>
@@ -97,7 +97,7 @@ onMounted(load);
       </div>
 
       <div class="flex items-center justify-between text-xs">
-        <span class="text-[var(--text-muted)]">Page {{ alerts.page }} of {{ alerts.lastPage }} · {{ alerts.total }} alerts</span>
+        <span class="font-mono-tabular text-[var(--text-muted)]">Page {{ alerts.page }} of {{ alerts.lastPage }} · {{ alerts.total }} alerts</span>
         <span class="flex gap-2">
           <button type="button" :disabled="alerts.page <= 1 || alerts.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="load(alerts.page - 1)">Previous</button>
           <button type="button" :disabled="alerts.page >= alerts.lastPage || alerts.loading" class="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 font-semibold cursor-pointer disabled:opacity-50" @click="load(alerts.page + 1)">Next</button>

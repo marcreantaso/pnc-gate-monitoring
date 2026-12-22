@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\UserRole;
+use App\Rules\PrivateStreamUrl;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,13 +17,18 @@ class CameraRequest extends FormRequest
     public function rules(): array
     {
         $camera = $this->route('camera');
+        $isStream = $this->input('source_type', $camera?->source_type ?? 'webcam') === 'stream';
 
         return [
             'name' => ['required', 'string', 'max:120'],
             'gate_id' => ['nullable', 'integer', 'exists:gates,id'],
+            'source_type' => ['nullable', Rule::in(['webcam', 'stream'])],
+            'rotation' => ['nullable', 'integer', Rule::in([0, 90, 180, 270])],
+            'mirror' => ['sometimes', 'boolean'],
             'rtsp_url' => [
-                Rule::requiredIf(fn () => !$camera),
-                'nullable', 'string', 'max:2048', 'regex:/^rtsps?:\/\//',
+                Rule::requiredIf(fn () => $isStream && !$camera),
+                'nullable', 'string', 'max:2048',
+                Rule::when($isStream, [new PrivateStreamUrl]),
             ],
             'gateway_stream_key' => ['required', 'string', 'max:120', Rule::unique('cameras', 'gateway_stream_key')->ignore($camera)],
             'enabled' => ['sometimes', 'boolean'],

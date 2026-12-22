@@ -38,7 +38,7 @@ export function useRealtime(options: UseRealtimeOptions) {
 
   function start() {
     if (!realtimeAvailable()) {
-      status.value = 'reconnecting';
+      status.value = 'offline';
       startPolling();
       return;
     }
@@ -52,7 +52,7 @@ export function useRealtime(options: UseRealtimeOptions) {
       if (next === 'live') {
         stopPolling();
         void options.onPoll();
-      } else if (next === 'reconnecting') {
+      } else if (next === 'connecting' || next === 'reconnecting' || next === 'offline') {
         startPolling();
       }
     }));

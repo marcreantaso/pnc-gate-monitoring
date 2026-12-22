@@ -120,7 +120,11 @@ const stats = computed(() => {
 });
 
 useRealtime({
-  events: [{ channel: 'gates', event: '.access.decided' }],
+  events: [
+    { channel: 'gates', event: '.access.decided' },
+    { channel: 'gates', event: '.gate.status_changed' },
+    { channel: 'cameras', event: '.camera.status_changed' },
+  ],
   onPoll: () => dashboard.load(),
 });
 
@@ -129,7 +133,7 @@ onMounted(() => dashboard.load());
 
 <template>
   <div class="space-y-6">
-    <h1 class="text-lg font-extrabold tracking-tight text-[var(--text)]">Dashboard</h1>
+    <h1 class="text-lg font-semibold tracking-wide text-[var(--text)]">Dashboard</h1>
     <p v-if="dashboard.loading" class="text-sm text-[var(--text-muted)]">Loading…</p>
     <p v-else-if="dashboard.error" class="text-sm font-semibold text-[var(--danger)]">{{ dashboard.error }}</p>
 

@@ -6,8 +6,8 @@ import { useSettingsStore } from '../stores/settings';
 
 const settings = useSettingsStore();
 const campusName = ref('');
-const faceStrictThreshold = ref('');
-const faceLooseThreshold = ref('');
+const faceCosineThreshold = ref('');
+const faceMargin = ref('');
 const attemptTokenTtl = ref('');
 const accessLogRetentionDays = ref('');
 const snapshotRetentionDays = ref('');
@@ -21,8 +21,8 @@ onMounted(async () => {
   await settings.load();
   if (settings.values) {
     campusName.value = settings.values.campusName;
-    faceStrictThreshold.value = String(settings.values.faceStrictThreshold);
-    faceLooseThreshold.value = String(settings.values.faceLooseThreshold);
+    faceCosineThreshold.value = String(settings.values.faceCosineThreshold);
+    faceMargin.value = String(settings.values.faceMargin);
     attemptTokenTtl.value = String(settings.values.attemptTokenTtl);
     accessLogRetentionDays.value = String(settings.values.accessLogRetentionDays);
     snapshotRetentionDays.value = String(settings.values.snapshotRetentionDays);
@@ -37,8 +37,8 @@ onMounted(async () => {
 async function submit() {
   await settings.save({
     campusName: campusName.value.trim(),
-    faceStrictThreshold: Number(faceStrictThreshold.value),
-    faceLooseThreshold: Number(faceLooseThreshold.value),
+    faceCosineThreshold: Number(faceCosineThreshold.value),
+    faceMargin: Number(faceMargin.value),
     attemptTokenTtl: Number(attemptTokenTtl.value),
     accessLogRetentionDays: Number(accessLogRetentionDays.value),
     snapshotRetentionDays: Number(snapshotRetentionDays.value),
@@ -53,7 +53,7 @@ async function submit() {
 
 <template>
   <div class="space-y-4">
-    <h1 class="text-lg font-extrabold tracking-tight text-[var(--text)]">Settings</h1>
+    <h1 class="text-lg font-semibold tracking-wide text-[var(--text)]">Settings</h1>
 
     <p v-if="settings.loading" class="text-sm text-[var(--text-muted)]">Loading…</p>
     <p v-else-if="settings.error" class="text-sm font-semibold text-[var(--danger)]">{{ settings.error }}</p>
@@ -65,8 +65,8 @@ async function submit() {
       @submit.prevent="submit"
     >
       <BaseInput v-model="campusName" label="Campus Name" />
-      <BaseInput v-model="faceStrictThreshold" label="Face Strict Threshold" type="number" />
-      <BaseInput v-model="faceLooseThreshold" label="Face Loose Threshold" type="number" />
+      <BaseInput v-model="faceCosineThreshold" label="Face Cosine Threshold" type="number" />
+      <BaseInput v-model="faceMargin" label="Face Margin" type="number" />
       <BaseInput v-model="attemptTokenTtl" label="Attempt Token TTL (seconds)" type="number" />
       <BaseInput v-model="accessLogRetentionDays" label="Access Log Retention (days)" type="number" />
       <BaseInput v-model="snapshotRetentionDays" label="Snapshot Retention (days)" type="number" />

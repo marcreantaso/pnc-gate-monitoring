@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CameraStatusHistory;
 use App\Models\Gate;
 use App\Models\GateHeartbeat;
+use Illuminate\Support\Facades\Cache;
 
 class HeartbeatService
 {
@@ -34,6 +35,8 @@ class HeartbeatService
                 'recorded_at' => now(),
             ]);
         }
+
+        Cache::forget('dashboard.summary');
 
         $this->dispatchStatusEvents($gate, $deviceType, $deviceKey, $previousStatus, $previousGateOnline);
 
