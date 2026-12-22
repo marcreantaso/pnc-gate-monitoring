@@ -72,6 +72,40 @@ def test_release_stops_interest(calls):
     assert source.faces_wanted == 0
 
 
+def test_two_sources_do_not_share_tracking_or_identity(monkeypatch):
+    """Two cameras showing different people at identical box coordinates
+    must confirm their own identities independently (Priority 6)."""
+    rng = np.random.default_rng(3)
+    vecs = {"alice": rng.normal(size=128), "bob": rng.normal(size=128)}
+    for key in vecs:
+        vecs[key] = vecs[key] / np.linalg.norm(vecs[key])
+    face = {"box": [50, 50, 100, 100], "score": 0.9, "landmarks": [[80, 80]] * 5}
+
+    monkeypatch.setattr(server, "detect_faces", lambda frame: [face])
+    monkeypatch.setattr(server, "assess_quality",
+                        lambda f, fc: (True, None, {"width": 100, "height": 100, "reasonCode": "acceptable"}))
+    monkeypatch.setattr(server, "embed_face", lambda f, fc: vecs["alice"] if f[0, 0, 0] == 10 else vecs["bob"])
+    monkeypatch.setattr(server, "gallery_embeddings", lambda: dict(vecs))
+    monkeypatch.setattr(server, "gallery_info",
+                        lambda uid: {"display_id": uid.upper(), "full_name": uid.capitalize(), "program": "BSCS"})
+
+    source_a = server.SourceCapture("camera-a", WEBCAM)
+    source_b = server.SourceCapture("camera-b", WEBCAM)
+    assert source_a.tracker is not source_b.tracker
+
+    frame_a = np.full((200, 200, 3), 10, dtype=np.uint8)
+    frame_b = np.full((200, 200, 3), 20, dtype=np.uint8)
+    detections_a = detections_b = []
+    for _ in range(11):  # checks on frames 0/5/10 of each tracker's own clock
+        detections_a = server.process_frame(frame_a, True, source_a.tracker)
+        detections_b = server.process_frame(frame_b, True, source_b.tracker)
+
+    assert detections_a[0]["state"] == "recognized"
+    assert detections_a[0]["identity"]["name"] == "Alice"
+    assert detections_b[0]["state"] == "recognized"
+    assert detections_b[0]["identity"]["name"] == "Bob"
+
+
 def test_client_view_strips_names_and_diagnostics():
     detections = [{
         "box": [1, 2, 3, 4], "trackId": 1, "state": "recognized",

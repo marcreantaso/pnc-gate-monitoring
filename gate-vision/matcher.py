@@ -204,6 +204,14 @@ class _KalmanBox:
         x, y, w, h = [float(v) for v in self.kf.statePost[:4, 0]]
         return [x, y, max(1.0, w), max(1.0, h)]
 
+    def predicted(self):
+        """Next-step box from current state + velocity, without mutating
+        the filter (predict() would advance missed-frame bookkeeping).
+        Association scores against this so two people crossing keep
+        their tracks by motion continuity, not just last position."""
+        s = [float(v) for v in self.kf.statePost.flatten()]
+        return [s[0] + s[4], s[1] + s[5], max(1.0, s[2] + s[6]), max(1.0, s[3] + s[7])]
+
 
 class _Track:
     __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate", "kalman")
@@ -246,18 +254,30 @@ class IoUVoteTracker:
 
         assignments = []
         used = set()
-        for box in boxes:
-            best_id, best_iou = None, self.iou_threshold
+        # Global greedy by IoU against each track's velocity-predicted box:
+        # detector order must not let the first box steal a track, and at a
+        # crossing the predicted (motion-continued) position disambiguates
+        # people whose last smoothed boxes nearly coincide.
+        pairs = []
+        for idx, box in enumerate(boxes):
             for tid, track in self.tracks.items():
-                if tid in used:
-                    continue
-                score = iou(box, track.box)
-                if score > best_iou:
-                    best_id, best_iou = tid, score
+                score = iou(box, track.kalman.predicted())
+                if score > self.iou_threshold:
+                    pairs.append((score, idx, tid))
+        pairs.sort(reverse=True)
+        box_track = {}
+        for _score, idx, tid in pairs:
+            if idx in box_track or tid in used:
+                continue
+            box_track[idx] = tid
+            used.add(tid)
+        for idx, box in enumerate(boxes):
+            best_id = box_track.get(idx)
             if best_id is None:
                 best_id = self.next_id
                 self.next_id += 1
                 self.tracks[best_id] = _Track(box, self.frame)
+                used.add(best_id)
             track = self.tracks[best_id]
             track.box = track.kalman.correct(box)
             track.last_frame = self.frame

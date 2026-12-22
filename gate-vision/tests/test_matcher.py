@@ -213,6 +213,60 @@ def test_single_enrolled_student_matches_without_margin():
     assert hit["margin"] is None  # no runner-up, only the threshold applies
 
 
+def test_crossing_people_keep_identity_by_velocity():
+    """Regression: at a head-on crossing the tracks used to swap following
+    the wrong person and show the wrong name for ~20 frames until re-voting
+    corrected it. Association must follow motion (Kalman prediction)."""
+    tracker = IoUVoteTracker()
+    ax, bx = 0, 400
+    wrong = []
+    for _frame in range(60):
+        boxes = [[ax, 100, 100, 100], [bx, 100, 100, 100]]
+        assignments = tracker.update(boxes)
+        for (tid, need), box in zip(assignments, boxes):
+            person = "A" if box[0] == ax else "B"
+            state, uid = tracker.state(tid)
+            if state == "recognized" and uid != person:
+                wrong.append((tid, uid, person))
+            if need:
+                tracker.record_candidate(tid, person)
+        ax += 12
+        bx -= 12
+    assert wrong == []
+    rightmost_tid = max(tracker.tracks, key=lambda tid: tracker.tracks[tid].box[0])
+    assert tracker.state(rightmost_tid) == ("recognized", "A")
+
+
+def test_occlusion_coast_keeps_identity_on_return():
+    tracker = IoUVoteTracker()
+    tracker.update([[100, 100, 100, 100]])
+    tid = next(iter(tracker.tracks))
+    for _ in range(3):
+        tracker.update([[100, 100, 100, 100]])
+        tracker.record_candidate(tid, "alice")
+    assert tracker.state(tid) == ("recognized", "alice")
+    tracker.update([])  # occluded: coasted, label still shown on prediction
+    tracker.update([])
+    assert tracker.state(tid) == ("recognized", "alice")
+    tracker.update([[105, 100, 100, 100]])  # same person returns
+    assert tracker.state(tid) == ("recognized", "alice")
+
+
+def test_expired_track_label_not_inherited():
+    tracker = IoUVoteTracker()
+    tracker.update([[100, 100, 100, 100]])
+    tid = next(iter(tracker.tracks))
+    for _ in range(3):
+        tracker.record_candidate(tid, "alice")
+    assert tracker.state(tid) == ("recognized", "alice")
+    for _ in range(35):  # track expires after 30 missed frames
+        tracker.update([])
+    assignments = tracker.update([[100, 100, 100, 100]])  # different person, same spot
+    new_tid = assignments[0][0]
+    assert new_tid != tid
+    assert tracker.state(new_tid) != ("recognized", "alice")
+
+
 def test_kalman_coasts_through_two_missed_detections():
     tracker = IoUVoteTracker()
     tracker.update([[100, 100, 80, 80]])
