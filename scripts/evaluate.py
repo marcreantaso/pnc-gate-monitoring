@@ -159,13 +159,15 @@ def decide(top1_id, top1_score, second_score, threshold, margin):
 def face_size_bucket(width):
     if width is None:
         return "no_detection"
+    if width < 40:
+        return "lt40"
+    if width < 60:
+        return "40-59"
     if width < 80:
-        return "lt80"
+        return "60-79"
     if width < 120:
         return "80-119"
-    if width < 200:
-        return "120-199"
-    return "ge200"
+    return "ge120"
 
 
 def summarize(records, enrolled_ids, threshold, margin):

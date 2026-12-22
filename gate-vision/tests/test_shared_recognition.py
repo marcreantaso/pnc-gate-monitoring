@@ -175,7 +175,7 @@ def test_same_identity_on_two_tracks_only_one_labelled(monkeypatch):
     _stub_faces(monkeypatch, [[10, 10, 100, 100], [300, 10, 100, 100]], lambda f, fc: alice)
     monkeypatch.setattr(server, "gallery_embeddings", lambda: {"alice": alice})
     monkeypatch.setattr(server, "gallery_info",
-                        lambda uid: {"display_id": "A1", "full_name": "Alice", "program": "BSCS"})
+                        lambda uid: {"display_id": "A1", "full_name": "Alice", "program": "BSCS", "department": "CCS"})
     frame = np.zeros((300, 500, 3), dtype=np.uint8)
     tracker = server.IoUVoteTracker()
 
@@ -186,4 +186,5 @@ def test_same_identity_on_two_tracks_only_one_labelled(monkeypatch):
     recognized = [d for d in detections if d["state"] == "recognized"]
     suppressed = [d for d in detections if d["state"] == "checking"]
     assert len(recognized) == 1 and recognized[0]["identity"]["name"] == "Alice"
+    assert recognized[0]["identity"]["department"] == "CCS"
     assert len(suppressed) == 1 and suppressed[0]["identity"] is None
