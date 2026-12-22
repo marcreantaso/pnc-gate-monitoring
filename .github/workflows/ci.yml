@@ -62,3 +62,31 @@ jobs:
           cache-dependency-path: gate-vision/requirements.txt
       - run: pip install -r requirements.txt pytest
       - run: python -m pytest tests -q
+
+  security-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  supply-audit:
+    name: Supply-chain audit (report only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - run: composer audit --working-dir=gate-backend --no-interaction
+        continue-on-error: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm audit --prefix gate-frontend --audit-level=high
+        continue-on-error: true
