@@ -19,13 +19,14 @@ export function useSourceStream() {
   const frameStamps: number[] = [];
   let socket: WebSocket | null = null;
 
-  async function open(cameraId?: number, options?: { faces?: boolean }) {
+  async function open(cameraId?: number, options?: { faces?: boolean; frames?: boolean }) {
     close();
     message.value = '';
     try {
       const session = await gateApi.getRecognitionToken(cameraId);
       const faces = options?.faces === false ? '0' : '1';
-      const ws = new WebSocket(`${session.wsUrl}&faces=${faces}&token=${encodeURIComponent(session.token)}`);
+      const frames = options?.frames === false ? '&frames=0' : '';
+      const ws = new WebSocket(`${session.wsUrl}&faces=${faces}${frames}&token=${encodeURIComponent(session.token)}`);
       socket = ws;
       active.value = true;
       ws.onopen = () => {

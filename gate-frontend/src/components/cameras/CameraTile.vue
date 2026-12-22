@@ -7,7 +7,7 @@ import FaceLabelOverlay from './FaceLabelOverlay.vue';
 import { extractApiError, gateApi } from '../../services/api';
 import type { CameraRecord } from '../../types';
 
-const props = defineProps<{ camera: CameraRecord; live: boolean; identify?: boolean }>();
+const props = defineProps<{ camera: CameraRecord; live: boolean; diagnostics?: boolean }>();
 
 const videoRef = ref<HTMLVideoElement | null>(null);
 const error = ref('');
@@ -17,14 +17,14 @@ const maximized = ref(false);
 let hls: Hls | null = null;
 
 const stream = useSourceStream();
-const visionActive = computed(() => !gatewayActive.value && Boolean(stream.frameSrc.value));
+const showVisionFrames = computed(() => !gatewayActive.value && Boolean(stream.frameSrc.value));
 const badge = computed(() => {
-  if (visionActive.value) return 'LIVE';
+  if (gatewayActive.value || stream.connected.value) return 'LIVE';
   if (props.camera.status === 'online') return 'ONLINE';
   return props.camera.status.toUpperCase();
 });
 const badgeClass = computed(() =>
-  visionActive.value || props.camera.status === 'online'
+  gatewayActive.value || stream.connected.value || props.camera.status === 'online'
     ? 'text-[var(--success)]'
     : props.camera.status === 'disabled'
       ? 'text-[var(--text-muted)]'
@@ -47,8 +47,8 @@ async function loadStream() {
     const { streamUrl, connected } = await gateApi.getCameraViewToken(props.camera.id);
     notConnected.value = !connected || !streamUrl;
     if (!streamUrl || !videoRef.value) {
-      // No camera gateway configured: fall back to gate-vision frames.
-      await stream.open(props.camera.id, { faces: props.identify !== false });
+      // No camera gateway configured: gate-vision frames + recognition.
+      await stream.open(props.camera.id, { faces: true });
       return;
     }
     if (videoRef.value.canPlayType('application/vnd.apple.mpegurl')) {
@@ -62,15 +62,14 @@ async function loadStream() {
     } else {
       error.value = 'HLS is not supported on this device.';
     }
+    // Recognition runs on every live tile. With gateway video already
+    // on screen, subscribe detections-only (frames=0) for the overlay.
+    await stream.open(props.camera.id, { faces: true, frames: gatewayActive.value ? false : true });
   } catch (err) {
     error.value = extractApiError(err, 'Failed to load stream.');
-    await stream.open(props.camera.id, { faces: props.identify !== false });
+    await stream.open(props.camera.id, { faces: true });
   }
 }
-
-watch(() => props.identify, () => {
-  if (props.live) void loadStream();
-});
 
 watch(() => props.live, (live) => {
   if (live) void loadStream();
@@ -99,18 +98,19 @@ onUnmounted(destroyStream);
     </div>
     <div :class="['relative bg-[var(--bg)]', maximized ? 'flex-1 min-h-0' : 'aspect-video']">
       <video v-show="gatewayActive && live" ref="videoRef" autoplay muted playsinline class="h-full w-full object-cover" />
-      <img v-if="visionActive" :src="stream.frameSrc.value" alt="Camera feed" :class="['h-full w-full', maximized ? 'object-contain' : 'object-cover']" />
+      <img v-if="showVisionFrames" :src="stream.frameSrc.value" alt="Camera feed" :class="['h-full w-full', maximized ? 'object-contain' : 'object-cover']" />
       <FaceLabelOverlay
-        v-if="visionActive"
+        v-if="stream.active.value"
         :detections="stream.detections.value"
         :frame-width="stream.frameWidth.value"
         :frame-height="stream.frameHeight.value"
-        :fit="maximized ? 'contain' : 'cover'"
+        :fit="gatewayActive ? 'cover' : maximized ? 'contain' : 'cover'"
+        :diagnostics="diagnostics"
       />
       <div v-if="!live" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Not live</div>
-      <div v-else-if="!visionActive && notConnected && !gatewayActive" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Not connected</div>
+      <div v-else-if="!showVisionFrames && notConnected && !gatewayActive" class="absolute inset-0 flex items-center justify-center text-xs text-[var(--text-muted)]">Not connected</div>
       <p v-if="error" class="absolute bottom-2 left-2 right-2 text-xs font-semibold text-[var(--danger)]">{{ error }}</p>
-      <p v-else-if="!visionActive && stream.message.value" class="absolute bottom-2 left-2 right-2 text-xs text-[var(--text-muted)]">{{ stream.message.value }}</p>
+      <p v-else-if="!showVisionFrames && stream.message.value" class="absolute bottom-2 left-2 right-2 text-xs text-[var(--text-muted)]">{{ stream.message.value }}</p>
     </div>
   </div>
 </template>

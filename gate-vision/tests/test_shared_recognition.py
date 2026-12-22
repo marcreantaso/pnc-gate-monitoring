@@ -288,3 +288,9 @@ def test_quality_failures_do_not_delay_or_consume_votes(monkeypatch):
     assert detections[0]["identity"]["name"] == "Alice"
     assert calls["embed"] == 3  # only the 3 winning checks embedded
     assert tracker.metrics["quality_rejected"] == 4
+
+
+def test_wants_frames_defaults_on_and_honours_zero():
+    assert server.wants_frames({}) is True
+    assert server.wants_frames({"frames": ["1"]}) is True
+    assert server.wants_frames({"frames": ["0"]}) is False

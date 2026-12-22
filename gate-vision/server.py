@@ -1058,6 +1058,13 @@ def verify_token(token: str):
         return False, False
 
 
+def wants_frames(query):
+    """False only when the client explicitly asks for detections-only
+    (frames=0): used by gateway/HLS tiles that already show video and
+    only need JSON detections, saving JPEG bandwidth."""
+    return (query.get("frames") or ["1"])[0] != "0"
+
+
 async def ws_handler(ws):
     try:
         path = ws.request.path
@@ -1074,6 +1081,7 @@ async def ws_handler(ws):
         can_see = False
     diagnostics = (query.get("diagnostics") or ["0"])[0] == "1" and can_see
     wants_faces = (query.get("faces") or ["1"])[0] == "1"
+    send_frames = wants_frames(query)
     sources.acquire(source_id)
     source_for_faces = sources.get(source_id)
     if wants_faces and source_for_faces is not None:
@@ -1111,7 +1119,7 @@ async def ws_handler(ws):
                     "height": int(frame.shape[0]),
                     "cameraOpen": source.is_open(),
                     "fps": round(fps_now(), 1),
-                    "frame": frame_b64(frame),
+                    "frame": frame_b64(frame) if send_frames else None,
                     "detections": detections,
                     **({"diag": source.diagnostics()} if diagnostics else {}),
                 }))

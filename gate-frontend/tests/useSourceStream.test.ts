@@ -90,3 +90,37 @@ describe('useSourceStream', () => {
     scope.stop();
   });
 });
+
+describe('useSourceStream frames=0 (detections-only)', () => {
+  beforeEach(() => {
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it('adds frames=0 to the socket url when frames are disabled', async () => {
+    const scope = effectScope();
+    const stream = scope.run(() => useSourceStream())!;
+    await stream.open(3, { faces: true, frames: false });
+
+    expect(FakeSocket.instances[0].url).toBe('ws://x/stream?source=webcam&faces=1&frames=0&token=tok');
+    scope.stop();
+  });
+
+  it('keeps detections when the message carries no frame bytes', async () => {
+    const scope = effectScope();
+    const stream = scope.run(() => useSourceStream())!;
+    await stream.open(3, { frames: false });
+    FakeSocket.instances[0].emit({ type: 'frame', frame: null, width: 960, height: 540, detections: [{ box: [1, 2, 3, 4] }] });
+    await nextTick();
+
+    expect(stream.frameSrc.value).toBe('');
+    expect(stream.detections.value).toEqual([{ box: [1, 2, 3, 4] }]);
+    expect(stream.frameWidth.value).toBe(960);
+    scope.stop();
+  });
+});
