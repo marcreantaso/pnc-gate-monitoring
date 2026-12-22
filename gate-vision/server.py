@@ -794,6 +794,7 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
                     "displayId": info.get("display_id"),
                     "name": info.get("full_name"),
                     "program": info.get("program"),
+                    "department": info.get("department"),
                 }
             else:
                 state = "unknown"
@@ -822,7 +823,7 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
         if state == "recognized" and can_see_identities:
             info = gallery_info(uid)
             if info:
-                identity = {"displayId": info.get("display_id"), "name": info.get("full_name"), "program": info.get("program")}
+                identity = {"displayId": info.get("display_id"), "name": info.get("full_name"), "program": info.get("program"), "department": info.get("department")}
             else:
                 state = "unknown"
         elif state == "recognized" and not can_see_identities:

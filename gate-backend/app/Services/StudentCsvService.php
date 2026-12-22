@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
 
 class StudentCsvService
 {
-    public const HEADER = ['student_number', 'full_name', 'email', 'program', 'year', 'section', 'status'];
+    public const HEADER = ['student_number', 'full_name', 'email', 'program', 'department', 'year', 'section', 'status'];
 
     public const MAX_ROWS = 1000;
 
@@ -70,7 +70,7 @@ class StudentCsvService
                     'email' => $data['email'],
                     'password' => Hash::make(Str::random(24)),
                     'role' => null,
-                    'department' => $data['program'] !== '' ? $data['program'] : 'Student',
+                    'department' => $data['department'] !== '' ? $data['department'] : 'Student',
                     'program' => $data['program'] !== '' ? $data['program'] : null,
                     'year_level' => $data['year'] !== '' ? $data['year'] : null,
                     'section' => $data['section'] !== '' ? $data['section'] : null,
@@ -107,8 +107,8 @@ class StudentCsvService
         if (User::where('email', $data['email'])->exists()) {
             return 'email already exists.';
         }
-        if (strlen($data['program']) > 80 || strlen($data['year']) > 20 || strlen($data['section']) > 32) {
-            return 'program/year/section exceeds maximum length.';
+        if (strlen($data['program']) > 80 || strlen($data['department']) > 80 || strlen($data['year']) > 20 || strlen($data['section']) > 32) {
+            return 'program/department/year/section exceeds maximum length.';
         }
         if ($data['status'] !== '' && !in_array($data['status'], [UserStatus::Active->value, UserStatus::Suspended->value], true)) {
             return 'status must be active or suspended.';

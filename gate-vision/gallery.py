@@ -15,7 +15,7 @@ SECRET = os.environ.get("VISION_INTERNAL_SECRET", "")
 
 
 def fetch_gallery(url=GALLERY_URL, secret=SECRET):
-    """Returns {user_id(str): {"embedding": np.ndarray, "display_id": .., "full_name": .., "program": ..}}"""
+    """Returns {user_id(str): {"embedding": np.ndarray, "display_id": .., "full_name": .., "program": .., "department": ..}}"""
     if not secret:
         print("gallery: VISION_INTERNAL_SECRET not set — gallery empty")
         return {}
@@ -36,6 +36,7 @@ def fetch_gallery(url=GALLERY_URL, secret=SECRET):
             "display_id": row.get("display_id"),
             "full_name": row.get("full_name"),
             "program": row.get("program"),
+            "department": row.get("department"),
         }
     print(f"gallery: loaded {len(gallery)} enrolled identities")
     return gallery

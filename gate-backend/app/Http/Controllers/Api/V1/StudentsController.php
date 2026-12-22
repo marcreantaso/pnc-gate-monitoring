@@ -36,7 +36,7 @@ class StudentsController extends Controller
             foreach ($students as $s) {
                 fputcsv($out, [
                     $s->display_id, $s->full_name, $s->email,
-                    $s->program ?? '', $s->year_level ?? '', $s->section ?? '', $s->status->value,
+                    $s->program ?? '', $s->department ?? '', $s->year_level ?? '', $s->section ?? '', $s->status->value,
                 ]);
             }
             fclose($out);
