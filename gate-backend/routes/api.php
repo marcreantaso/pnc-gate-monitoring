@@ -74,6 +74,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::patch('/users/{user}/credentials/{credential}/archive', [EnrollmentController::class, 'archiveCredential']);
     Route::delete('/users/{user}/credentials/{credential}', [EnrollmentController::class, 'destroyCredential']);
     Route::post('/users/{user}/face-profile', [EnrollmentController::class, 'enrollFace']);
+    Route::delete('/users/{user}/face-profile', [EnrollmentController::class, 'destroyFace']);
+    Route::post('/faces/reset', [EnrollmentController::class, 'resetFaces']);
     Route::patch('/users/{user}/status', [EnrollmentController::class, 'toggleStatus']);
     Route::patch('/users/{user}/credentials/{credential}/revoke', [EnrollmentController::class, 'revokeCredential']);
     Route::post('/users/{user}/credentials/{credential}/replace', [EnrollmentController::class, 'replaceCredential']);

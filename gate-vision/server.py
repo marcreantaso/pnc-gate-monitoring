@@ -45,7 +45,7 @@ import cv2
 import numpy as np
 
 from gallery import fetch_gallery
-from matcher import IoUVoteTracker, best_match, frontal_ok, laplacian_sharpness, normalize, quality_gate
+from matcher import MIN_FACE_WIDTH, IoUVoteTracker, best_match, frontal_ok, landmarks_inside_box, laplacian_sharpness, normalize, pose_metrics, quality_assessment
 
 BASE = Path(__file__).resolve().parent
 MODELS_DIR = Path(os.environ.get("MODELS_DIR", BASE / "models"))
@@ -57,7 +57,8 @@ IDENTITY_SECRET = os.environ.get("VISION_IDENTITY_SECRET") or os.environ.get("VI
 COSINE_THRESHOLD = float(os.environ.get("FACE_COSINE_THRESHOLD", "0.45"))
 MARGIN = float(os.environ.get("FACE_MARGIN", "0.08"))
 MAX_WIDTH = 960
-DETECT_WIDTH = 640
+DETECT_MAX_WIDTH = int(os.environ.get("DETECT_MAX_WIDTH", "1600"))
+DETECT_WIDTH = int(os.environ.get("DETECT_WIDTH", "1280"))
 DEFAULT_SOURCE_ID = "webcam"
 
 detector = None
@@ -117,26 +118,57 @@ def detect_faces(frame):
 
 
 def embed_face(frame, face) -> np.ndarray:
+    """SFace embedding; small faces are upscaled first so distant people
+    still produce a usable descriptor."""
     with detector_lock:
-        aligned = recognizer.alignCrop(frame, np.array(
-            face["box"] + [v for point in face["landmarks"] for v in point] + [face["score"]], dtype=np.float32))
-        return normalize(recognizer.feature(aligned).flatten())
+        x, y, w, h = face["box"]
+        target = 112.0
+        if w < target:
+            scale = target / max(1.0, w)
+            cx, cy = x + w / 2, y + h / 2
+            half_w, half_h = max(w, 64.0), max(h, 64.0)
+            x0, y0 = max(0, int(cx - half_w)), max(0, int(cy - half_h))
+            x1, y1 = min(frame.shape[1], int(cx + half_w)), min(frame.shape[0], int(cy + half_h))
+            crop = frame[y0:y1, x0:x1]
+            if crop.size:
+                crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+                box = [(x - x0) * scale, (y - y0) * scale, w * scale, h * scale]
+                landmarks = [[(px - x0) * scale, (py - y0) * scale] for px, py in face["landmarks"]]
+                row = np.array(box + [v for pt in landmarks for v in pt] + [face["score"]], dtype=np.float32)
+                return normalize(recognizer.feature(recognizer.alignCrop(crop, row)).flatten())
+        row = np.array(face["box"] + [v for point in face["landmarks"] for v in point] + [face["score"]], dtype=np.float32)
+        return normalize(recognizer.feature(recognizer.alignCrop(frame, row)).flatten())
 
 
 def assess_quality(frame, face):
-    x, y, w, h = [int(v) for v in face["box"]]
+    fx, fy, fw, fh = [float(v) for v in face["box"]]
+    frame_h, frame_w = frame.shape[:2]
+    # Measured before clamping: a box crossing the frame edge is truncated
+    # evidence even when the visible slice looks usable.
+    outside_frame = fx < 0 or fy < 0 or fx + fw > frame_w or fy + fh > frame_h
+    landmarks_inside = landmarks_inside_box(face["landmarks"], face["box"])
+    x, y, w, h = int(fx), int(fy), int(fw), int(fh)
     x, y = max(0, x), max(0, y)
     crop = frame[y:y + h, x:x + w]
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if crop.size else None
     sharpness = laplacian_sharpness(gray) if gray is not None else 0.0
     brightness = round(float(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 2].mean()), 1) if crop.size else 0.0
+    contrast = round(float(gray.std()), 1) if gray is not None and gray.size else 0.0
     frontal = frontal_ok(face["landmarks"], w)
-    ok, reason = quality_gate(w, sharpness, frontal, brightness=brightness)
-    return ok, reason, {"width": w, "sharpness": round(sharpness, 1), "frontal": frontal, "brightness": brightness}
+    score = round(float(face["score"]), 3)
+    result = quality_assessment(w, sharpness, frontal, brightness=brightness, height=h,
+                                score=score, outside_frame=outside_frame,
+                                landmarks_inside=landmarks_inside)
+    quality = {"width": w, "height": h, "sharpness": round(sharpness, 1), "frontal": frontal,
+               "brightness": brightness, "contrast": contrast, "score": score,
+               "outsideFrame": outside_frame, "landmarksInside": landmarks_inside,
+               "reasonCode": result["reason_code"], **pose_metrics(face["landmarks"], w)}
+    return result["ok"], result["reason"], quality
 
 
 def embed_jpeg(data: bytes):
-    """Returns (ok, embedding|None, quality dict, reason|None) for the best face."""
+    """Returns (ok, embedding|None, quality dict, reason|None) for the
+    single face in an enrollment image. Zero or multiple faces reject."""
     if models_error:
         return False, None, {}, models_error
     frame = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
@@ -149,8 +181,12 @@ def embed_jpeg(data: bytes):
     except Exception as exc:
         return False, None, {}, f"Face detection failed: {exc}"
     if not faces:
-        return False, None, {}, "No face detected. Center face in frame."
-    face = max(faces, key=lambda f: f["box"][2] * f["box"][3])
+        return False, None, {"reasonCode": "no_face_detected"}, "No face detected. Center face in frame."
+    if len(faces) > 1:
+        # Enrollment only: the intended person must be the only face.
+        # Silently picking the largest face could enroll a bystander.
+        return False, None, {"reasonCode": "multiple_faces_detected", "faceCount": len(faces)}, "Multiple faces detected — only the enrolled person should be in frame."
+    face = faces[0]
     ok, reason, quality = assess_quality(frame, face)
     if not ok:
         return False, None, quality, reason
@@ -340,6 +376,7 @@ class SourceCapture:
         self.source_id = source_id
         self.config = config
         self.latest_frame = None
+        self.latest_detect_frame = None
         self.latest_at = 0.0
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
@@ -351,6 +388,8 @@ class SourceCapture:
         self.process_lock = threading.Lock()
         self.detections = []
         self.last_processed_at = 0.0
+        self.native_size = (0, 0)
+        self.process_ms = 0.0
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -379,9 +418,10 @@ class SourceCapture:
         with self.lock:
             self.faces_wanted = max(0, self.faces_wanted + (1 if on else -1))
 
-    def maybe_process(self, frame) -> None:
+    def maybe_process(self) -> None:
         """Run the face pipeline at most once per PROCESS_INTERVAL,
-        no matter how many clients are watching this source."""
+        no matter how many clients are watching this source. Detection
+        runs on the larger frame; boxes are scaled to the sent frame."""
         if self.faces_wanted <= 0 or models_error is not None:
             return
         if time.time() - self.last_processed_at < PROCESS_INTERVAL:
@@ -389,12 +429,39 @@ class SourceCapture:
         with self.process_lock:
             if time.time() - self.last_processed_at < PROCESS_INTERVAL:
                 return
+            with self.lock:
+                hd_frame = self.latest_detect_frame
+                send_frame = self.latest_frame
+            if hd_frame is None or send_frame is None:
+                return
             self.last_processed_at = time.time()
-            self.detections = process_frame(frame, True, self.tracker, True)
+            started = time.time()
+            detections = process_frame(hd_frame, True, self.tracker, True)
+            self.process_ms = round((time.time() - started) * 1000, 1)
+            scale = send_frame.shape[1] / max(1, hd_frame.shape[1])
+            if scale != 1.0:
+                for d in detections:
+                    d["box"] = [round(v * scale, 1) for v in d["box"]]
+            self.detections = detections
 
     def get_detections(self):
         with self.lock:
             return list(self.detections)
+
+    def diagnostics(self):
+        with self.lock:
+            native = self.native_size
+            inference = self.latest_detect_frame.shape[1::-1] if self.latest_detect_frame is not None else (0, 0)
+            preview = self.latest_frame.shape[1::-1] if self.latest_frame is not None else (0, 0)
+        yunet_w = min(int(inference[0] or 0), DETECT_WIDTH)
+        yunet_h = int(round(int(inference[1] or 0) * yunet_w / int(inference[0]))) if inference[0] else 0
+        return {
+            "camera": list(native),
+            "inference": list(inference),
+            "yunet": [yunet_w, yunet_h],
+            "preview": list(preview),
+            "processMs": self.process_ms,
+        }
 
     def fps(self):
         cutoff = time.time() - 2.0
@@ -421,11 +488,18 @@ class SourceCapture:
                     cap = None
                     continue
                 delay = 1.0
-                if frame.shape[1] > MAX_WIDTH:
-                    frame = cv2.resize(frame, (MAX_WIDTH, int(frame.shape[0] * MAX_WIDTH / frame.shape[1])))
+                native_h, native_w = frame.shape[:2]
                 frame = transform_frame(frame, int(self.config.get("rotation", 0)), bool(self.config.get("mirror", False)))
+                send_frame = frame
+                if send_frame.shape[1] > MAX_WIDTH:
+                    send_frame = cv2.resize(send_frame, (MAX_WIDTH, int(send_frame.shape[0] * MAX_WIDTH / send_frame.shape[1])))
+                detect_frame = frame
+                if detect_frame.shape[1] > DETECT_MAX_WIDTH:
+                    detect_frame = cv2.resize(detect_frame, (DETECT_MAX_WIDTH, int(detect_frame.shape[0] * DETECT_MAX_WIDTH / detect_frame.shape[1])))
                 with self.lock:
-                    self.latest_frame = frame
+                    self.native_size = (native_w, native_h)
+                    self.latest_frame = send_frame
+                    self.latest_detect_frame = detect_frame
                     self.latest_at = time.time()
                 self.frame_times.append(time.time())
         finally:
@@ -433,6 +507,7 @@ class SourceCapture:
                 cap.release()
             with self.lock:
                 self.latest_frame = None
+                self.latest_detect_frame = None
                 self.latest_at = 0.0
             print(f"capture[{self.source_id}]: released", flush=True)
 
@@ -701,10 +776,15 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
     for face, (track_id, need_check) in zip(faces, assignments):
         ok, quality_reason, quality = assess_quality(frame, face)
         match = None
-        if ok and need_check and models_error is None:
-            embedding = embed_face(frame, face)
-            match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
-            tracker.record_candidate(track_id, match["user_id"])
+        if need_check and models_error is None:
+            if ok:
+                embedding = embed_face(frame, face)
+                match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
+                tracker.record_candidate(track_id, match["user_id"])
+            else:
+                # A failed quality gate is still a check outcome: without
+                # this the track stays "Checking" forever.
+                tracker.record_candidate(track_id, None)
         state, uid = tracker.state(track_id)
         identity = None
         if state == "recognized" and can_see_identities:
@@ -724,6 +804,7 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
             "trackId": track_id,
             "state": state,
             "identity": identity,
+            "tooFar": (not ok) and quality["width"] < MIN_FACE_WIDTH,
             "quality": {**quality, "ok": ok, "reason": quality_reason},
         }
         if diagnostics and match is not None:
@@ -916,7 +997,7 @@ async def ws_handler(ws):
                     # Never let face work slow the video: run it in the
                     # background and keep sending the latest detections.
                     if process_task is None or process_task.done():
-                        process_task = asyncio.create_task(asyncio.to_thread(source.maybe_process, frame))
+                        process_task = asyncio.create_task(asyncio.to_thread(source.maybe_process))
                     detections = client_view(source.get_detections(), can_see, diagnostics)
                 await ws.send(json.dumps({
                     "type": "frame",
@@ -927,6 +1008,7 @@ async def ws_handler(ws):
                     "fps": round(fps_now(), 1),
                     "frame": frame_b64(frame),
                     "detections": detections,
+                    **({"diag": source.diagnostics()} if diagnostics else {}),
                 }))
             elif frame is None or not source.is_open():
                 await ws.send(json.dumps({

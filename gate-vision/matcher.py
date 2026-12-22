@@ -12,8 +12,12 @@ import numpy as np
 DEFAULT_THRESHOLD = 0.45
 DEFAULT_MARGIN = 0.08
 MIN_FACE_WIDTH = 80
+MIN_FACE_HEIGHT = 80
 MIN_SHARPNESS = 30.0
 MIN_BRIGHTNESS = 40.0
+# Matches the YuNet score threshold the detector is created with in
+# server.load_models(); kept here so the gate is explicit and testable.
+MIN_DETECTION_SCORE = 0.6
 
 
 def cosine(a, b) -> float:
@@ -74,16 +78,83 @@ def frontal_ok(landmarks, width) -> bool:
     return lo - 0.1 * width <= float(nose[0]) <= hi + 0.1 * width
 
 
-def quality_gate(width, sharpness, frontal, min_width=MIN_FACE_WIDTH, min_sharpness=MIN_SHARPNESS, brightness=None, min_brightness=MIN_BRIGHTNESS):
-    if width < min_width:
-        return False, f"face too small ({int(width)}px, need {min_width}px) — move closer"
-    if sharpness < min_sharpness:
-        return False, "face image too blurry — hold still"
-    if not frontal:
-        return False, "face not frontal — look at the camera"
-    if brightness is not None and brightness < min_brightness:
-        return False, f"face too dark ({int(brightness)}, need {int(min_brightness)}) — add light"
-    return True, None
+def pose_metrics(landmarks, width):
+    """Measured pose proxies from YuNet landmarks (right eye, left eye,
+    nose, right mouth, left mouth).
+
+    yaw: nose offset from the eye midpoint, normalized by eye distance
+    (near 0 frontal, approaching +-0.5 in profile). roll: eye-line tilt,
+    normalized by eye distance. Recorded for diagnostics/evaluation;
+    the frontal gate itself remains frontal_ok() above."""
+    if landmarks is None or len(landmarks) < 3 or width <= 0:
+        return {"yaw": None, "roll": None, "eyeDistanceRatio": None}
+    right_eye, left_eye, nose = landmarks[0], landmarks[1], landmarks[2]
+    eye_distance = abs(float(left_eye[0]) - float(right_eye[0]))
+    if eye_distance <= 0:
+        return {"yaw": None, "roll": None, "eyeDistanceRatio": None}
+    midpoint_x = (float(right_eye[0]) + float(left_eye[0])) / 2.0
+    return {
+        "yaw": round((float(nose[0]) - midpoint_x) / eye_distance, 3),
+        "roll": round(abs(float(right_eye[1]) - float(left_eye[1])) / eye_distance, 3),
+        "eyeDistanceRatio": round(eye_distance / float(width), 3),
+    }
+
+
+def landmarks_inside_box(landmarks, box) -> bool:
+    """All five landmarks inside the face box (10% tolerance). A landmark
+    outside the box means the detected box does not cleanly contain the
+    face features — treated as partially obstructed/truncated evidence,
+    not as a true occlusion detector."""
+    if landmarks is None or len(landmarks) < 5:
+        return False
+    x, y, w, h = [float(v) for v in box]
+    tol_x, tol_y = 0.1 * w, 0.1 * h
+    for px, py in landmarks[:5]:
+        if not (x - tol_x <= float(px) <= x + w + tol_x and y - tol_y <= float(py) <= y + h + tol_y):
+            return False
+    return True
+
+
+def quality_assessment(width, sharpness, frontal, min_width=MIN_FACE_WIDTH, min_sharpness=MIN_SHARPNESS,
+                       brightness=None, min_brightness=MIN_BRIGHTNESS, height=None,
+                       min_height=MIN_FACE_HEIGHT, score=None, min_score=MIN_DETECTION_SCORE,
+                       outside_frame=False, landmarks_inside=True):
+    """Single source of truth for quality rejection. Returns a dict with
+    ok, a human-readable reason, and a machine-readable reason_code so
+    diagnostics, enrollment and evaluation all report the same cause."""
+    height_px = int(height) if height is not None else 0
+    brightness_val = int(brightness) if brightness is not None else 0
+    score_val = float(score) if score is not None else 0.0
+    checks = [
+        ("partially_outside_frame", outside_frame,
+         "face partially outside frame — center face in view"),
+        ("too_small", width < min_width,
+         f"face too small ({int(width)}px, need {min_width}px) — move closer"),
+        ("too_small", height is not None and height < min_height,
+         f"face too small ({height_px}px high, need {min_height}px) — move closer"),
+        ("low_detector_confidence", score is not None and score < min_score,
+         f"face detection confidence too low ({score_val:.2f}, need {min_score:.2f})"),
+        ("blurry", sharpness < min_sharpness,
+         "face image too blurry — hold still"),
+        ("too_dark", brightness is not None and brightness < min_brightness,
+         f"face too dark ({brightness_val}, need {int(min_brightness)}) — add light"),
+        ("not_frontal", not frontal,
+         "face not frontal — look at the camera"),
+        ("partially_obstructed", not landmarks_inside,
+         "face partially obstructed — all facial features must be visible"),
+    ]
+    for code, failed, reason in checks:
+        if failed:
+            return {"ok": False, "reason": reason, "reason_code": code}
+    return {"ok": True, "reason": None, "reason_code": "acceptable"}
+
+
+def quality_gate(width, sharpness, frontal, min_width=MIN_FACE_WIDTH, min_sharpness=MIN_SHARPNESS, brightness=None, min_brightness=MIN_BRIGHTNESS, **extra):
+    """Backwards-compatible (ok, reason) wrapper over quality_assessment."""
+    result = quality_assessment(width, sharpness, frontal, min_width=min_width,
+                                min_sharpness=min_sharpness, brightness=brightness,
+                                min_brightness=min_brightness, **extra)
+    return result["ok"], result["reason"]
 
 
 def iou(a, b) -> float:
@@ -133,6 +204,14 @@ class _KalmanBox:
         x, y, w, h = [float(v) for v in self.kf.statePost[:4, 0]]
         return [x, y, max(1.0, w), max(1.0, h)]
 
+    def predicted(self):
+        """Next-step box from current state + velocity, without mutating
+        the filter (predict() would advance missed-frame bookkeeping).
+        Association scores against this so two people crossing keep
+        their tracks by motion continuity, not just last position."""
+        s = [float(v) for v in self.kf.statePost.flatten()]
+        return [s[0] + s[4], s[1] + s[5], max(1.0, s[2] + s[6]), max(1.0, s[3] + s[7])]
+
 
 class _Track:
     __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate", "kalman")
@@ -175,18 +254,30 @@ class IoUVoteTracker:
 
         assignments = []
         used = set()
-        for box in boxes:
-            best_id, best_iou = None, self.iou_threshold
+        # Global greedy by IoU against each track's velocity-predicted box:
+        # detector order must not let the first box steal a track, and at a
+        # crossing the predicted (motion-continued) position disambiguates
+        # people whose last smoothed boxes nearly coincide.
+        pairs = []
+        for idx, box in enumerate(boxes):
             for tid, track in self.tracks.items():
-                if tid in used:
-                    continue
-                score = iou(box, track.box)
-                if score > best_iou:
-                    best_id, best_iou = tid, score
+                score = iou(box, track.kalman.predicted())
+                if score > self.iou_threshold:
+                    pairs.append((score, idx, tid))
+        pairs.sort(reverse=True)
+        box_track = {}
+        for _score, idx, tid in pairs:
+            if idx in box_track or tid in used:
+                continue
+            box_track[idx] = tid
+            used.add(tid)
+        for idx, box in enumerate(boxes):
+            best_id = box_track.get(idx)
             if best_id is None:
                 best_id = self.next_id
                 self.next_id += 1
                 self.tracks[best_id] = _Track(box, self.frame)
+                used.add(best_id)
             track = self.tracks[best_id]
             track.box = track.kalman.correct(box)
             track.last_frame = self.frame

@@ -80,7 +80,7 @@ function diagnosticsText(d: FaceDetection): string {
         v-else
         class="absolute left-full top-0 ml-1 whitespace-nowrap rounded-[var(--radius-input)] bg-[var(--surface)]/90 px-1.5 py-0.5 text-[10px] font-bold text-[var(--text)]"
       >
-        <p>{{ d.state === 'checking' ? 'Checking' : 'Unknown' }}</p>
+        <p>{{ d.tooFar ? `Too far (${d.quality?.width ?? '?'}px)` : d.state === 'checking' ? 'Checking' : 'Unknown' }}</p>
         <p v-if="diagnostics" class="font-mono-tabular text-[9px] font-normal text-[var(--text-muted)]">{{ diagnosticsText(d) }}</p>
       </div>
     </div>
