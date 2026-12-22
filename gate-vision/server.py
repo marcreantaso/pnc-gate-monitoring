@@ -416,6 +416,7 @@ class SourceCapture:
         self.native_size = (0, 0)
         self.process_ms = 0.0
         self.settings = recognition_settings(config)
+        self.process_ms_samples = deque(maxlen=300)
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -464,6 +465,7 @@ class SourceCapture:
             started = time.time()
             detections = process_frame(hd_frame, True, self.tracker, True, settings=self.settings)
             self.process_ms = round((time.time() - started) * 1000, 1)
+            self.process_ms_samples.append(self.process_ms)
             scale = send_frame.shape[1] / max(1, hd_frame.shape[1])
             if scale != 1.0:
                 for d in detections:
@@ -481,12 +483,22 @@ class SourceCapture:
             preview = self.latest_frame.shape[1::-1] if self.latest_frame is not None else (0, 0)
         yunet_w = min(int(inference[0] or 0), int(self.settings.get("detect_width") or DETECT_WIDTH))
         yunet_h = int(round(int(inference[1] or 0) * yunet_w / int(inference[0]))) if inference[0] else 0
+        samples = sorted(self.process_ms_samples)
+        def percentile(pct):
+            return samples[min(len(samples) - 1, int(len(samples) * pct))] if samples else 0.0
         return {
             "camera": list(native),
             "inference": list(inference),
             "yunet": [yunet_w, yunet_h],
             "preview": list(preview),
             "processMs": self.process_ms,
+            "processMsP50": percentile(0.5),
+            "processMsP95": percentile(0.95),
+            "detectWidth": int(self.settings.get("detect_width") or DETECT_WIDTH),
+            "minFaceWidth": int(self.settings.get("min_face_width") or MIN_FACE_WIDTH),
+            "embeddings": getattr(self.tracker, "metrics", {}).get("embeddings", 0),
+            "waiting": getattr(self.tracker, "metrics", {}).get("waiting", 0),
+            "qualityRejected": getattr(self.tracker, "metrics", {}).get("quality_rejected", 0),
         }
 
     def fps(self):
@@ -833,26 +845,40 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
         faces = [f for f in faces
                  if x0 <= f["box"][0] + f["box"][2] / 2 <= x1 and y0 <= f["box"][1] + f["box"][3] / 2 <= y1]
     assignments = tracker.update([f["box"] for f in faces])
-    check_positions = [i for i, (_tid, need) in enumerate(assignments) if need]
-    embed_positions = set()
-    if check_positions and MAX_EMBEDS_PER_CYCLE > 0:
-        start = int(getattr(tracker, "embed_cursor", 0)) % len(check_positions)
-        rotated = check_positions[start:] + check_positions[:start]
-        embed_positions = set(rotated[:MAX_EMBEDS_PER_CYCLE])
-        tracker.embed_cursor = start + len(embed_positions)
+    # Quality first, then longest-waiting track: a blurry face must not
+    # consume an embedding slot while a good face waits, and detector
+    # ordering must not starve a persistent track.
+    assessments = [assess_quality(frame, face, settings) for face in faces]
+    waiting = [
+        track_id for position, (track_id, need_check) in enumerate(assignments)
+        if need_check and assessments[position][0]
+    ]
+    waiting.sort(key=lambda tid: (-tracker.tracks[tid].since_check, tid))
+    embed_tids = set(waiting[:MAX_EMBEDS_PER_CYCLE]) if MAX_EMBEDS_PER_CYCLE > 0 else set()
+    metrics = getattr(tracker, "metrics", None)
+    if metrics is None:
+        metrics = {"embeddings": 0, "quality_rejected": 0, "waiting": 0}
+        tracker.metrics = metrics
+    metrics["waiting"] = max(0, len(waiting) - len(embed_tids))
     detections = []
     for position, (face, (track_id, need_check)) in enumerate(zip(faces, assignments)):
-        ok, quality_reason, quality = assess_quality(frame, face, settings)
+        ok, quality_reason, quality = assessments[position]
         match = None
-        if need_check and position in embed_positions and models_error is None:
-            if ok:
+        if need_check and models_error is None:
+            if not ok:
+                # Quality rejection is a check outcome recorded without
+                # consuming an embedding slot; without this the track
+                # would stay "Checking" forever.
+                tracker.record_candidate(track_id, None)
+                metrics["quality_rejected"] += 1
+            elif track_id in embed_tids:
                 embedding = embed_face(frame, face)
                 match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
                 tracker.record_candidate(track_id, match["user_id"], score=match.get("score"))
-            else:
-                # A failed quality gate is still a check outcome: without
-                # this the track stays "Checking" forever.
-                tracker.record_candidate(track_id, None)
+                metrics["embeddings"] += 1
+            # else: quality-approved but waiting for a slot. No candidate
+            # is recorded, so since_check keeps growing and this track
+            # wins priority in a later cycle.
         state, uid = tracker.state(track_id)
         identity = None
         if state == "recognized" and can_see_identities:

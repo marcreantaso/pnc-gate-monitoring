@@ -188,3 +188,28 @@ def test_same_identity_on_two_tracks_only_one_labelled(monkeypatch):
     assert len(recognized) == 1 and recognized[0]["identity"]["name"] == "Alice"
     assert recognized[0]["identity"]["department"] == "CCS"
     assert len(suppressed) == 1 and suppressed[0]["identity"] is None
+
+
+def test_quality_rejection_does_not_consume_embedding_slot(monkeypatch):
+    boxes = [[0, 10, 100, 100], [150, 10, 100, 100], [300, 10, 100, 100], [450, 10, 100, 100]]
+    faces = [{"box": b, "score": 0.9, "landmarks": [[80, 80]] * 5} for b in boxes]
+    embedded = []
+    monkeypatch.setattr(server, "detect_faces", lambda frame, detect_width=None: faces)
+
+    def assess(frame, face, settings=None):
+        if face["box"][0] == 0:  # first face is blurry
+            return False, "blurry", {"width": 100, "height": 100, "reasonCode": "blurry"}
+        return True, None, {"width": 100, "height": 100, "reasonCode": "acceptable"}
+
+    monkeypatch.setattr(server, "assess_quality", assess)
+    monkeypatch.setattr(server, "embed_face", lambda f, fc: embedded.append(fc["box"][0]) or np.ones(128))
+    monkeypatch.setattr(server, "gallery_embeddings", lambda: {})
+    frame = np.zeros((300, 600, 3), dtype=np.uint8)
+    tracker = server.IoUVoteTracker()
+
+    server.process_frame(frame, True, tracker)
+    # The blurry face records a rejection but spends no slot: all three
+    # good faces are embedded in this same cycle.
+    assert sorted(embedded) == [150, 300, 450]
+    assert tracker.metrics["embeddings"] == 3
+    assert tracker.metrics["quality_rejected"] == 1
