@@ -196,6 +196,9 @@ export interface CameraRecord {
   rotation: number;
   mirror: boolean;
   lineConfig: { x1: number; y1: number; x2: number; y2: number } | null;
+  detectWidth?: number | null;
+  minFaceWidth?: number | null;
+  recognitionConfig?: { roi?: { x: number; y: number; w: number; h: number }; min_sharpness?: number; min_brightness?: number } | null;
   hasRtspUrl: boolean;
 }
 

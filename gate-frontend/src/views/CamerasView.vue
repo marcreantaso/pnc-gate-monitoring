@@ -363,6 +363,7 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
+      <p class="text-xs text-[var(--text-muted)]">Recognition is on. Names are visible only to users with identity permission; everyone else sees boxes and states.</p>
       <p v-if="recogMessage" class="text-xs font-semibold text-[var(--warning)]">{{ recogMessage }}</p>
       <div v-if="recogActive || recogFrameSrc" class="relative aspect-video overflow-hidden rounded-[var(--radius-input)] bg-[var(--bg)]">
         <img v-if="recogFrameSrc" :src="recogFrameSrc" alt="Recognition feed" class="h-full w-full object-contain" />

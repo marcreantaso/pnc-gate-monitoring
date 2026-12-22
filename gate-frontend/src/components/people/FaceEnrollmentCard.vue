@@ -115,6 +115,8 @@ void loadCameras();
           </button>
         </div>
 
+        <p v-if="sourceId !== 'webcam'" class="text-[10px] text-[var(--text-muted)]">Enroll facing this camera from about 1.5–2.5 m.</p>
+
         <div class="flex gap-1.5">
           <button type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--brand-500)] px-3 py-2 text-xs font-bold text-[var(--on-brand)] cursor-pointer" @click="streaming ? stopStream() : startStream()">
             <Camera class="h-4 w-4" /> {{ streaming ? 'Stop Camera' : 'Start Camera' }}
