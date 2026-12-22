@@ -214,7 +214,7 @@ class _KalmanBox:
 
 
 class _Track:
-    __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate", "last_score", "kalman")
+    __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate", "last_score", "confirmed_frame", "last_positive_frame", "unknown_streak", "kalman")
 
     def __init__(self, box, frame):
         self.box = box
@@ -228,6 +228,9 @@ class _Track:
         self.since_check = 999
         self.last_candidate = None
         self.last_score = None
+        self.confirmed_frame = None
+        self.last_positive_frame = None
+        self.unknown_streak = 0
 
 
 class IoUVoteTracker:
@@ -238,11 +241,12 @@ class IoUVoteTracker:
     identity wins 3 consecutive checks.
     """
 
-    def __init__(self, iou_threshold=0.3, expire_frames=30, recheck_unconfirmed=5, recheck_confirmed=10):
+    def __init__(self, iou_threshold=0.3, expire_frames=30, recheck_unconfirmed=5, recheck_confirmed=10, unknown_expiry_checks=5):
         self.iou_threshold = iou_threshold
         self.expire_frames = expire_frames
         self.recheck_unconfirmed = recheck_unconfirmed
         self.recheck_confirmed = recheck_confirmed
+        self.unknown_expiry_checks = unknown_expiry_checks
         self.tracks: dict[int, _Track] = {}
         self.next_id = 1
         self.frame = 0
@@ -309,14 +313,30 @@ class IoUVoteTracker:
         track.checks += 1
         track.since_check = 0
         track.last_candidate = user_id
-        if user_id is not None and score is not None:
-            track.last_score = float(score)
+        if user_id is not None:
+            track.last_positive_frame = self.frame
+            track.unknown_streak = 0
+            if score is not None:
+                track.last_score = float(score)
         if track.confirmed is None:
             track.candidates.append(user_id)
             if user_id is not None and list(track.candidates).count(user_id) >= 3:
                 track.confirmed = user_id
+                track.confirmed_frame = self.frame
                 track.pending_id = None
                 track.pending_count = 0
+        elif user_id is None:
+            # Unknown interrupts any pending switch and counts toward
+            # expiring the confirmed label: repeated Unknown evidence
+            # must not keep showing a stale green identity forever.
+            track.pending_id = None
+            track.pending_count = 0
+            track.unknown_streak += 1
+            if track.unknown_streak >= self.unknown_expiry_checks:
+                track.confirmed = None
+                track.confirmed_frame = None
+                track.last_score = None
+                track.candidates = deque(maxlen=5)
         elif user_id == track.confirmed:
             track.pending_id = None
             track.pending_count = 0
@@ -328,6 +348,7 @@ class IoUVoteTracker:
                 track.pending_count = 1
             if track.pending_count >= 3:
                 track.confirmed = user_id
+                track.confirmed_frame = self.frame
                 track.candidates = deque([user_id] * 3, maxlen=5)
                 track.pending_id = None
                 track.pending_count = 0

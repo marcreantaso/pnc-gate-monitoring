@@ -308,3 +308,47 @@ def test_assess_quality_honors_per_camera_min_width():
     assert ok is False and quality["reasonCode"] == "too_small"
     ok, _reason, _quality = server.assess_quality(frame, face, {"min_face_width": 80})
     assert ok is True
+
+
+def _confirmed_tracker(who="alice", checks=3):
+    tracker = IoUVoteTracker()
+    tracker.update([[0, 0, 100, 100]])
+    tid = next(iter(tracker.tracks))
+    for _ in range(checks):
+        tracker.record_candidate(tid, who)
+    assert tracker.state(tid) == ("recognized", who)
+    return tracker, tid
+
+
+def test_unknown_interrupts_pending_identity_switch():
+    tracker, tid = _confirmed_tracker()
+    tracker.record_candidate(tid, "bob")
+    tracker.record_candidate(tid, None)  # interrupts Bob's sequence
+    tracker.record_candidate(tid, "bob")
+    tracker.record_candidate(tid, "bob")
+    # Only 2 consecutive Bob matches since the Unknown: still Alice.
+    assert tracker.state(tid) == ("recognized", "alice")
+    tracker.record_candidate(tid, "bob")
+    assert tracker.state(tid) == ("recognized", "bob")
+
+
+def test_repeated_unknown_expires_confirmed_identity():
+    tracker, tid = _confirmed_tracker()
+    for _ in range(4):  # below the expiry threshold: brief grace
+        tracker.record_candidate(tid, None)
+    assert tracker.state(tid) == ("recognized", "alice")
+    tracker.record_candidate(tid, None)  # 5th consecutive Unknown expires it
+    assert tracker.state(tid) != ("recognized", "alice")
+    # A new person on this track starts from zero, never inheriting Alice.
+    tracker.record_candidate(tid, "bob")
+    assert tracker.state(tid) != ("recognized", "alice")
+
+
+def test_positive_candidate_resets_unknown_streak():
+    tracker, tid = _confirmed_tracker()
+    for _ in range(4):
+        tracker.record_candidate(tid, None)
+    tracker.record_candidate(tid, "alice")  # positive evidence resets the streak
+    for _ in range(4):
+        tracker.record_candidate(tid, None)
+    assert tracker.state(tid) == ("recognized", "alice")
