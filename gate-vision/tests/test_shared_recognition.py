@@ -247,3 +247,44 @@ def test_dedupe_keeper_prefers_higher_score_over_history():
     server._dedupe_same_identity(detections, tracker)
     assert detections[0]["state"] == "recognized"
     assert detections[1]["state"] == "checking"
+
+
+def test_quality_failures_do_not_delay_or_consume_votes(monkeypatch):
+    """Latency regression: blurry/profile frames before the first good
+    frame must not occupy 3-of-5 vote slots. Once quality passes, three
+    embedded wins (recheck every 3 cycles) confirm the identity."""
+    rng = np.random.default_rng(4)
+    alice = rng.normal(size=128)
+    alice = alice / np.linalg.norm(alice)
+    face = {"box": [10, 10, 100, 100], "score": 0.9, "landmarks": [[80, 80]] * 5}
+    calls = {"assess": 0, "embed": 0}
+    monkeypatch.setattr(server, "detect_faces", lambda frame, detect_width=None: [face])
+
+    def assess(frame, fc, settings=None):
+        calls["assess"] += 1
+        if calls["assess"] <= 4:  # first 4 cycles: not frontal/blurry
+            return False, "face not frontal", {"width": 100, "height": 100, "reasonCode": "not_frontal"}
+        return True, None, {"width": 100, "height": 100, "reasonCode": "acceptable"}
+
+    monkeypatch.setattr(server, "assess_quality", assess)
+
+    def embed(frame, fc):
+        calls["embed"] += 1
+        return alice
+
+    monkeypatch.setattr(server, "embed_face", embed)
+    monkeypatch.setattr(server, "gallery_embeddings", lambda: {"alice": alice})
+    monkeypatch.setattr(server, "gallery_info",
+                        lambda uid: {"display_id": "A1", "full_name": "Alice", "program": "BSCS", "department": "CCS"})
+    frame = np.zeros((300, 300, 3), dtype=np.uint8)
+    tracker = server.IoUVoteTracker()
+
+    detections = []
+    for cycle in range(4 + 7):  # 4 quality-fail cycles, then checks at +0,+3,+6
+        detections = server.process_frame(frame, True, tracker)
+        if cycle < 10:
+            assert detections[0]["state"] != "recognized", cycle
+    assert detections[0]["state"] == "recognized"
+    assert detections[0]["identity"]["name"] == "Alice"
+    assert calls["embed"] == 3  # only the 3 winning checks embedded
+    assert tracker.metrics["quality_rejected"] == 4

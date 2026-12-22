@@ -241,7 +241,7 @@ class IoUVoteTracker:
     identity wins 3 consecutive checks.
     """
 
-    def __init__(self, iou_threshold=0.3, expire_frames=30, recheck_unconfirmed=5, recheck_confirmed=10, unknown_expiry_checks=5):
+    def __init__(self, iou_threshold=0.3, expire_frames=30, recheck_unconfirmed=3, recheck_confirmed=10, unknown_expiry_checks=5):
         self.iou_threshold = iou_threshold
         self.expire_frames = expire_frames
         self.recheck_unconfirmed = recheck_unconfirmed

@@ -158,14 +158,14 @@ def test_tracker_assigns_stable_ids_by_iou():
 
 def test_three_of_five_voting_before_label_shown():
     tracker = IoUVoteTracker()
-    # Checks happen on frames 0,5,10,... (recheck_unconfirmed=5).
-    boxes = [[[0, 0, 100, 100]]] * 16
-    candidates = {0: "u1", 5: "u1", 10: "other", 15: "u1"}
+    # Checks happen on frames 0,3,6,... (recheck_unconfirmed=3).
+    boxes = [[[0, 0, 100, 100]]] * 10
+    candidates = {0: "u1", 3: "u1", 6: "other", 9: "u1"}
     states = run_frames(tracker, boxes, candidates)
     assert states[0][0][0] == "checking"
-    assert states[5][0][0] == "checking"  # only 2 of last 5 so far
-    assert states[10][0][0] == "checking"  # mixed votes
-    assert states[15][0] == ("recognized", "u1")  # 3 of last 5 wins
+    assert states[3][0][0] == "checking"  # only 2 of last 5 so far
+    assert states[6][0][0] == "checking"  # mixed votes
+    assert states[9][0] == ("recognized", "u1")  # 3 of last 5 wins
 
 
 def test_unknown_after_first_failed_check():
@@ -176,14 +176,16 @@ def test_unknown_after_first_failed_check():
 
 def test_identity_switch_needs_three_consecutive():
     tracker = IoUVoteTracker()
-    boxes = [[[0, 0, 100, 100]]] * 75
-    candidates = {0: "u1", 5: "u1", 10: "u1", 20: "u2", 30: "u2", 40: "u1", 50: "u2", 60: "u2", 70: "u2"}
+    # Unconfirmed checks at 0,3,6 confirm u1; confirmed rechecks every
+    # 10 frames after that: 16,26,36,46,56,66.
+    boxes = [[[0, 0, 100, 100]]] * 70
+    candidates = {0: "u1", 3: "u1", 6: "u1", 16: "u2", 26: "u2", 36: "u1", 46: "u2", 56: "u2", 66: "u2"}
     states = run_frames(tracker, boxes, candidates)
-    assert states[10][0] == ("recognized", "u1")
-    assert states[30][0] == ("recognized", "u1")  # 2 consecutive u2 not enough
-    assert states[40][0] == ("recognized", "u1")  # u1 win resets the streak
-    assert states[60][0] == ("recognized", "u1")  # only 2 consecutive again
-    assert states[70][0] == ("recognized", "u2")  # 3rd consecutive switches
+    assert states[6][0] == ("recognized", "u1")
+    assert states[26][0] == ("recognized", "u1")  # 2 consecutive u2 not enough
+    assert states[36][0] == ("recognized", "u1")  # u1 win resets the streak
+    assert states[56][0] == ("recognized", "u1")  # only 2 consecutive again
+    assert states[66][0] == ("recognized", "u2")  # 3rd consecutive switches
 
 
 def test_only_new_or_stale_tracks_need_checks():
@@ -196,8 +198,8 @@ def test_only_new_or_stale_tracks_need_checks():
         if assignments[0][1]:
             tracker.record_candidate(assignments[0][0], "u1")
     assert needs[0] is True
-    assert needs[1:5] == [False] * 4  # not every frame
-    assert needs[5] is True  # periodic re-check of unconfirmed track
+    assert needs[1:3] == [False] * 2  # not every frame
+    assert needs[3] is True  # periodic re-check of unconfirmed track
 
 
 def test_quality_gate_reports_brightness():

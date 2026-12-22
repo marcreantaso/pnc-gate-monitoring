@@ -866,19 +866,23 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
         tracker.metrics = metrics
     metrics["waiting"] = max(0, len(waiting) - len(embed_tids))
     detections = []
+    gallery_snapshot = None
     for position, (face, (track_id, need_check)) in enumerate(zip(faces, assignments)):
         ok, quality_reason, quality = assessments[position]
         match = None
         if need_check and models_error is None:
             if not ok:
-                # Quality rejection is a check outcome recorded without
-                # consuming an embedding slot; without this the track
-                # would stay "Checking" forever.
-                tracker.record_candidate(track_id, None)
+                # Quality rejection casts no vote: only real embedded
+                # checks may advance or break a 3-of-5 sequence. The
+                # track keeps needing a check (since_check is untouched),
+                # so the first good frame embeds immediately instead of
+                # waiting out a recheck interval. Metrics still count it.
                 metrics["quality_rejected"] += 1
             elif track_id in embed_tids:
+                if gallery_snapshot is None:
+                    gallery_snapshot = gallery_embeddings()
                 embedding = embed_face(frame, face)
-                match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
+                match = best_match(embedding, gallery_snapshot, COSINE_THRESHOLD, MARGIN)
                 tracker.record_candidate(track_id, match["user_id"], score=match.get("score"))
                 metrics["embeddings"] += 1
             # else: quality-approved but waiting for a slot. No candidate
