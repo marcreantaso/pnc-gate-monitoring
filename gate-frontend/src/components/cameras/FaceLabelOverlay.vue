@@ -92,7 +92,7 @@ function draw() {
   const padX = fontPx * 0.5;
   const padY = fontPx * 0.35;
   const maxLabelW = Math.min(280, Math.max(110, 240 * scale));
-  ctx.font = `${fontPx}px sans-serif`;
+  ctx.font = `${fontPx}px Nunito, sans-serif`;
   placedLabels = [];
 
   const place = (x0: number, y0: number, labelW: number, labelH: number, fullText: string) => {
@@ -134,7 +134,7 @@ function draw() {
     const profile = d.state !== 'recognized' && d.quality?.frontal === false;
     if (profile) continue;
 
-    let lines: { text: string; bold: boolean }[] = [];
+    let lines: { text: string; bold: boolean; mono?: boolean }[] = [];
     let fullText = '';
     if (d.state === 'recognized' && d.identity) {
       const name = truncate(ctx, d.identity.name ?? '', maxLabelW - padX * 2);
@@ -156,11 +156,11 @@ function draw() {
     }
     if (props.diagnostics) {
       const diag = diagnosticsText(d);
-      if (diag) lines.push({ text: truncate(ctx, diag, maxLabelW - padX * 2), bold: false });
+      if (diag) lines.push({ text: truncate(ctx, diag, maxLabelW - padX * 2), bold: false, mono: true });
     }
     if (!lines.length) continue;
 
-    ctx.font = `${fontPx}px sans-serif`;
+    ctx.font = `${fontPx}px Nunito, sans-serif`;
     const textW = Math.max(...lines.map((l) => ctx.measureText(l.text).width));
     const labelW = Math.min(maxLabelW, textW + padX * 2);
     const labelH = lines.length * lineH + padY * 2;
@@ -189,7 +189,9 @@ function draw() {
 
     ctx.fillStyle = textColor;
     lines.forEach((line, i) => {
-      ctx.font = line.bold ? `bold ${fontPx}px sans-serif` : `${fontPx}px sans-serif`;
+      ctx.font = line.mono
+        ? `${Math.round(fontPx * 0.85)}px "JetBrains Mono", monospace`
+        : line.bold ? `700 ${fontPx}px Nunito, sans-serif` : `${fontPx}px Nunito, sans-serif`;
       ctx.fillText(line.text, rect.x + padX, rect.y + padY + lineH * (i + 1) - fontPx * 0.35);
     });
   }
