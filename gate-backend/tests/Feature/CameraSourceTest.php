@@ -119,3 +119,48 @@ it('opens the camera source on the vision service for a recognition session', fu
         && $request['url'] === 'rtsp://iphoneuser:secretpass@192.168.1.50:554/stream1'
         && $request['rotation'] === 90);
 });
+
+it('stores per-camera recognition settings and forwards them to the vision service', function () {
+    $response = $this->postJson('/api/cameras', cameraPayload([
+        'gateway_stream_key' => 'settings-main',
+        'detect_width' => 1920,
+        'min_face_width' => 100,
+        'recognition_config' => [
+            'roi' => ['x' => 0.1, 'y' => 0.2, 'w' => 0.8, 'h' => 0.6],
+            'min_sharpness' => 45,
+            'min_brightness' => 55,
+        ],
+    ]));
+
+    $response->assertCreated()
+        ->assertJsonPath('data.detectWidth', 1920)
+        ->assertJsonPath('data.minFaceWidth', 100)
+        ->assertJsonPath('data.recognitionConfig.min_sharpness', 45);
+
+    $camera = Camera::first();
+    Http::fake(['*8766/sources/open' => Http::response(['ok' => true], 200)]);
+    $this->postJson('/api/cameras/recognition-token', ['camera_id' => $camera->id])->assertOk();
+
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/sources/open')
+        && $request['detect_width'] === 1920
+        && $request['min_face_width'] === 100
+        && $request['recognition_config']['roi']['w'] === 0.8
+        && $request['recognition_config']['min_brightness'] === 55);
+
+    $this->postJson('/api/cameras', cameraPayload([
+        'gateway_stream_key' => 'settings-bad',
+        'detect_width' => 100,
+    ]))->assertUnprocessable()->assertJsonValidationErrors('detect_width');
+});
+
+it('rejects ROI rectangles outside the image or with non-positive size', function () {
+    $this->postJson('/api/cameras', cameraPayload([
+        'gateway_stream_key' => 'roi-outside',
+        'recognition_config' => ['roi' => ['x' => 0.8, 'y' => 0.0, 'w' => 0.5, 'h' => 1.0]],
+    ]))->assertUnprocessable()->assertJsonValidationErrors('recognition_config.roi');
+
+    $this->postJson('/api/cameras', cameraPayload([
+        'gateway_stream_key' => 'roi-zero',
+        'recognition_config' => ['roi' => ['x' => 0.0, 'y' => 0.0, 'w' => 0, 'h' => 1.0]],
+    ]))->assertUnprocessable()->assertJsonValidationErrors('recognition_config.roi');
+});

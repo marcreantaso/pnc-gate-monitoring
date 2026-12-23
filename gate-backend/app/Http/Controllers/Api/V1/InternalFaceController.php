@@ -44,6 +44,7 @@ class InternalFaceController extends Controller
             'display_id' => $p->user->display_id,
             'full_name' => $p->user->full_name,
             'program' => $p->user->program,
+            'department' => $p->user->department,
             'embedding' => $p->embedding,
             'model' => $p->model,
             'model_version' => $p->model_version,

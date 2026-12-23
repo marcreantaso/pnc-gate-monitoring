@@ -76,7 +76,7 @@ class CameraService
      * The stream URL is decrypted here (server-side only) and handed to
      * the vision service directly; it is never sent to the browser.
      *
-     * @return array{source_id: string, type: string, url: ?string, rotation: int, mirror: bool}
+     * @return array{source_id: string, type: string, url: ?string, rotation: int, mirror: bool, detect_width: ?int, min_face_width: ?int, recognition_config: ?array}
      */
     public function sourceConfig(Camera $camera): array
     {
@@ -87,6 +87,9 @@ class CameraService
                 'url' => null,
                 'rotation' => 0,
                 'mirror' => false,
+                'detect_width' => $camera->detect_width,
+                'min_face_width' => $camera->min_face_width,
+                'recognition_config' => $camera->recognition_config,
             ];
         }
 
@@ -96,6 +99,9 @@ class CameraService
             'url' => $camera->rtsp_url_encrypted,
             'rotation' => (int) ($camera->rotation ?? 0),
             'mirror' => (bool) ($camera->mirror ?? false),
+            'detect_width' => $camera->detect_width,
+            'min_face_width' => $camera->min_face_width,
+            'recognition_config' => $camera->recognition_config,
         ];
     }
 

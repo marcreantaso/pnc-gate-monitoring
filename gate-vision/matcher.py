@@ -103,7 +103,7 @@ def pose_metrics(landmarks, width):
 def landmarks_inside_box(landmarks, box) -> bool:
     """All five landmarks inside the face box (10% tolerance). A landmark
     outside the box means the detected box does not cleanly contain the
-    face features — treated as partially obstructed/truncated evidence,
+    face features, treated as partially obstructed/truncated evidence,
     not as a true occlusion detector."""
     if landmarks is None or len(landmarks) < 5:
         return False
@@ -127,21 +127,21 @@ def quality_assessment(width, sharpness, frontal, min_width=MIN_FACE_WIDTH, min_
     score_val = float(score) if score is not None else 0.0
     checks = [
         ("partially_outside_frame", outside_frame,
-         "face partially outside frame — center face in view"),
+         "face partially outside frame. Center face in view"),
         ("too_small", width < min_width,
-         f"face too small ({int(width)}px, need {min_width}px) — move closer"),
+         f"face too small ({int(width)}px, need {min_width}px). Move closer"),
         ("too_small", height is not None and height < min_height,
-         f"face too small ({height_px}px high, need {min_height}px) — move closer"),
+         f"face too small ({height_px}px high, need {min_height}px). Move closer"),
         ("low_detector_confidence", score is not None and score < min_score,
          f"face detection confidence too low ({score_val:.2f}, need {min_score:.2f})"),
         ("blurry", sharpness < min_sharpness,
-         "face image too blurry — hold still"),
+         "face image too blurry. Hold still"),
         ("too_dark", brightness is not None and brightness < min_brightness,
-         f"face too dark ({brightness_val}, need {int(min_brightness)}) — add light"),
+         f"face too dark ({brightness_val}, need {int(min_brightness)}). Add light"),
         ("not_frontal", not frontal,
-         "face not frontal — look at the camera"),
+         "face not frontal. Look at the camera"),
         ("partially_obstructed", not landmarks_inside,
-         "face partially obstructed — all facial features must be visible"),
+         "face partially obstructed. All facial features must be visible"),
     ]
     for code, failed, reason in checks:
         if failed:
@@ -214,7 +214,7 @@ class _KalmanBox:
 
 
 class _Track:
-    __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate", "kalman")
+    __slots__ = ("box", "last_frame", "confirmed", "candidates", "pending_id", "pending_count", "checks", "since_check", "last_candidate", "last_score", "confirmed_frame", "last_positive_frame", "unknown_streak", "kalman")
 
     def __init__(self, box, frame):
         self.box = box
@@ -227,6 +227,10 @@ class _Track:
         self.checks = 0
         self.since_check = 999
         self.last_candidate = None
+        self.last_score = None
+        self.confirmed_frame = None
+        self.last_positive_frame = None
+        self.unknown_streak = 0
 
 
 class IoUVoteTracker:
@@ -237,14 +241,16 @@ class IoUVoteTracker:
     identity wins 3 consecutive checks.
     """
 
-    def __init__(self, iou_threshold=0.3, expire_frames=30, recheck_unconfirmed=5, recheck_confirmed=10):
+    def __init__(self, iou_threshold=0.3, expire_frames=30, recheck_unconfirmed=3, recheck_confirmed=10, unknown_expiry_checks=5):
         self.iou_threshold = iou_threshold
         self.expire_frames = expire_frames
         self.recheck_unconfirmed = recheck_unconfirmed
         self.recheck_confirmed = recheck_confirmed
+        self.unknown_expiry_checks = unknown_expiry_checks
         self.tracks: dict[int, _Track] = {}
         self.next_id = 1
         self.frame = 0
+        self.embed_cursor = 0  # round-robin start for capped embedding cycles
 
     def update(self, boxes):
         """Assign each box (x, y, w, h) a track id; flag tracks needing a recognition check."""
@@ -300,19 +306,37 @@ class IoUVoteTracker:
         """Tracks shown from Kalman prediction after 1-2 missed detections."""
         return getattr(self, "_coasted", [])
 
-    def record_candidate(self, track_id, user_id):
+    def record_candidate(self, track_id, user_id, score=None):
         track = self.tracks.get(track_id)
         if track is None:
             return
         track.checks += 1
         track.since_check = 0
         track.last_candidate = user_id
+        if user_id is not None:
+            track.last_positive_frame = self.frame
+            track.unknown_streak = 0
+            if score is not None:
+                track.last_score = float(score)
         if track.confirmed is None:
             track.candidates.append(user_id)
             if user_id is not None and list(track.candidates).count(user_id) >= 3:
                 track.confirmed = user_id
+                track.confirmed_frame = self.frame
                 track.pending_id = None
                 track.pending_count = 0
+        elif user_id is None:
+            # Unknown interrupts any pending switch and counts toward
+            # expiring the confirmed label: repeated Unknown evidence
+            # must not keep showing a stale green identity forever.
+            track.pending_id = None
+            track.pending_count = 0
+            track.unknown_streak += 1
+            if track.unknown_streak >= self.unknown_expiry_checks:
+                track.confirmed = None
+                track.confirmed_frame = None
+                track.last_score = None
+                track.candidates = deque(maxlen=5)
         elif user_id == track.confirmed:
             track.pending_id = None
             track.pending_count = 0
@@ -324,6 +348,7 @@ class IoUVoteTracker:
                 track.pending_count = 1
             if track.pending_count >= 3:
                 track.confirmed = user_id
+                track.confirmed_frame = self.frame
                 track.candidates = deque([user_id] * 3, maxlen=5)
                 track.pending_id = None
                 track.pending_count = 0

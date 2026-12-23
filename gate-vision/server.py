@@ -66,6 +66,23 @@ recognizer = None
 models_error = None
 
 
+def recognition_settings(config):
+    """Effective per-camera recognition settings for a source config.
+    Null/missing values fall back to the global defaults; nothing here
+    changes detection thresholds globally."""
+    config = config or {}
+    overrides = config.get("recognition_config") or {}
+    if not isinstance(overrides, dict):
+        overrides = {}
+    return {
+        "detect_width": config.get("detect_width") or DETECT_WIDTH,
+        "min_face_width": config.get("min_face_width") or MIN_FACE_WIDTH,
+        "min_sharpness": overrides.get("min_sharpness"),
+        "min_brightness": overrides.get("min_brightness"),
+        "roi": overrides.get("roi") if isinstance(overrides.get("roi"), dict) else None,
+    }
+
+
 def load_models():
     global detector, recognizer, models_error
     if not YUNET.exists() or not SFACE.exists():
@@ -88,14 +105,14 @@ detector_lock = threading.Lock()
 _detector_size = None
 
 
-def detect_faces(frame):
+def detect_faces(frame, detect_width=None):
     global _detector_size
     if detector is None:
         return []
     height, width = frame.shape[:2]
     # YuNet is much faster on smaller input; boxes are scaled back to
     # the original frame so every consumer keeps full-resolution coords.
-    scale = min(1.0, DETECT_WIDTH / width) if width > 0 else 1.0
+    scale = min(1.0, float(detect_width or DETECT_WIDTH) / width) if width > 0 else 1.0
     probe = frame if scale == 1.0 else cv2.resize(frame, (int(width * scale), int(height * scale)))
     probe_h, probe_w = probe.shape[:2]
     with detector_lock:
@@ -140,7 +157,7 @@ def embed_face(frame, face) -> np.ndarray:
         return normalize(recognizer.feature(recognizer.alignCrop(frame, row)).flatten())
 
 
-def assess_quality(frame, face, profile_pose=False):
+def assess_quality(frame, face, settings=None, profile_pose=False):
     fx, fy, fw, fh = [float(v) for v in face["box"]]
     frame_h, frame_w = frame.shape[:2]
     # Measured before clamping: a box crossing the frame edge is truncated
@@ -164,9 +181,17 @@ def assess_quality(frame, face, profile_pose=False):
     if profile_pose and (frontal or not turned_enough):
         profile_reason = "Face not turned enough for a profile pose - turn your head to the side."
     score = round(float(face["score"]), 3)
+    gate_kwargs = {}
+    if settings:
+        if settings.get("min_face_width"):
+            gate_kwargs["min_width"] = settings["min_face_width"]
+        if settings.get("min_sharpness") is not None:
+            gate_kwargs["min_sharpness"] = settings["min_sharpness"]
+        if settings.get("min_brightness") is not None:
+            gate_kwargs["min_brightness"] = settings["min_brightness"]
     result = quality_assessment(w, sharpness, frontal or (profile_pose and turned_enough), brightness=brightness, height=h,
                                 score=score, outside_frame=outside_frame,
-                                landmarks_inside=landmarks_inside)
+                                landmarks_inside=landmarks_inside, **gate_kwargs)
     quality = {"width": w, "height": h, "sharpness": round(sharpness, 1), "frontal": frontal,
                "brightness": brightness, "contrast": contrast, "score": score,
                "outsideFrame": outside_frame, "landmarksInside": landmarks_inside,
@@ -197,7 +222,7 @@ def embed_jpeg(data: bytes, pose: str = "front"):
     if len(faces) > 1:
         # Enrollment only: the intended person must be the only face.
         # Silently picking the largest face could enroll a bystander.
-        return False, None, {"reasonCode": "multiple_faces_detected", "faceCount": len(faces)}, "Multiple faces detected — only the enrolled person should be in frame."
+        return False, None, {"reasonCode": "multiple_faces_detected", "faceCount": len(faces)}, "Multiple faces detected. Only the enrolled person should be in frame."
     face = faces[0]
     ok, reason, quality = assess_quality(frame, face, profile_pose=pose in ("left", "right"))
     if not ok:
@@ -402,6 +427,8 @@ class SourceCapture:
         self.last_processed_at = 0.0
         self.native_size = (0, 0)
         self.process_ms = 0.0
+        self.settings = recognition_settings(config)
+        self.process_ms_samples = deque(maxlen=300)
 
     def start(self):
         if self.thread is not None and self.thread.is_alive():
@@ -448,8 +475,9 @@ class SourceCapture:
                 return
             self.last_processed_at = time.time()
             started = time.time()
-            detections = process_frame(hd_frame, True, self.tracker, True)
+            detections = process_frame(hd_frame, True, self.tracker, True, settings=self.settings)
             self.process_ms = round((time.time() - started) * 1000, 1)
+            self.process_ms_samples.append(self.process_ms)
             scale = send_frame.shape[1] / max(1, hd_frame.shape[1])
             if scale != 1.0:
                 for d in detections:
@@ -465,14 +493,24 @@ class SourceCapture:
             native = self.native_size
             inference = self.latest_detect_frame.shape[1::-1] if self.latest_detect_frame is not None else (0, 0)
             preview = self.latest_frame.shape[1::-1] if self.latest_frame is not None else (0, 0)
-        yunet_w = min(int(inference[0] or 0), DETECT_WIDTH)
+        yunet_w = min(int(inference[0] or 0), int(self.settings.get("detect_width") or DETECT_WIDTH))
         yunet_h = int(round(int(inference[1] or 0) * yunet_w / int(inference[0]))) if inference[0] else 0
+        samples = sorted(self.process_ms_samples)
+        def percentile(pct):
+            return samples[min(len(samples) - 1, int(len(samples) * pct))] if samples else 0.0
         return {
             "camera": list(native),
             "inference": list(inference),
             "yunet": [yunet_w, yunet_h],
             "preview": list(preview),
             "processMs": self.process_ms,
+            "processMsP50": percentile(0.5),
+            "processMsP95": percentile(0.95),
+            "detectWidth": int(self.settings.get("detect_width") or DETECT_WIDTH),
+            "minFaceWidth": int(self.settings.get("min_face_width") or MIN_FACE_WIDTH),
+            "embeddings": getattr(self.tracker, "metrics", {}).get("embeddings", 0),
+            "waiting": getattr(self.tracker, "metrics", {}).get("waiting", 0),
+            "qualityRejected": getattr(self.tracker, "metrics", {}).get("quality_rejected", 0),
         }
 
     def fps(self):
@@ -709,7 +747,9 @@ processed_times = deque(maxlen=240)
 def refresh_gallery():
     global gallery
     fetched = fetch_gallery()
-    if fetched:
+    # None = fetch failed/invalid: keep the previous gallery. An empty
+    # dict is a successful empty gallery and must clear recognition.
+    if fetched is not None:
         with gallery_lock:
             gallery = fetched
 
@@ -743,6 +783,9 @@ encoded_lock = threading.Lock()
 encoded_frame = None
 encoded_b64 = None
 PROCESS_INTERVAL = float(os.environ.get("FACE_PROCESS_INTERVAL", "0.2"))
+# At most this many embeddings per processing cycle, round-robin across
+# tracks needing a check, so a crowded frame never freezes the stream.
+MAX_EMBEDS_PER_CYCLE = int(os.environ.get("FACE_MAX_EMBEDS_PER_CYCLE", "3"))
 STREAM_FPS = max(1.0, float(os.environ.get("STREAM_FPS", "15")))
 
 
@@ -781,42 +824,108 @@ def client_view(detections, can_see_identities: bool, diagnostics: bool):
     return view
 
 
-def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diagnostics: bool = False):
-    faces = detect_faces(frame)
+def _identity_for(uid):
+    """Public identity payload for a confirmed track, or None when the
+    gallery has no such user (caller then falls back to Unknown)."""
+    if uid is None:
+        return None
+    info = gallery_info(uid)
+    if not info:
+        return None
+    return {
+        "displayId": info.get("display_id"),
+        "name": info.get("full_name"),
+        "program": info.get("program"),
+        "department": info.get("department"),
+    }
+
+
+def _dedupe_same_identity(detections, tracker):
+    """One person cannot appear twice in a frame: when two tracks confirm
+    the same identity, only the higher-similarity track keeps the label;
+    the other falls back to Checking for this frame (tracker vote state
+    is left untouched)."""
+    by_uid = {}
+    for entry in detections:
+        if entry.get("state") == "recognized" and entry.get("identity"):
+            by_uid.setdefault(entry["identity"].get("displayId"), []).append(entry)
+    for entries in by_uid.values():
+        if len(entries) < 2:
+            continue
+        def keeper_key(entry):
+            # Higher similarity wins; on a tie the track with the longer
+            # confirmation history (more checks) is the established one.
+            track = tracker.tracks.get(entry.get("trackId"))
+            if track is None:
+                return (-1.0, 0)
+            score = track.last_score if track.last_score is not None else -1.0
+            return (score, getattr(track, "checks", 0))
+        keeper = max(entries, key=keeper_key)
+        for entry in entries:
+            if entry is not keeper:
+                entry["state"] = "checking"
+                entry["identity"] = None
+
+
+def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diagnostics: bool = False, settings=None):
+    settings = settings or {}
+    faces = detect_faces(frame, settings.get("detect_width"))
+    roi = settings.get("roi")
+    if roi:
+        fh, fw = frame.shape[:2]
+        x0, y0 = float(roi.get("x", 0)) * fw, float(roi.get("y", 0)) * fh
+        x1, y1 = x0 + float(roi.get("w", 1)) * fw, y0 + float(roi.get("h", 1)) * fh
+        faces = [f for f in faces
+                 if x0 <= f["box"][0] + f["box"][2] / 2 <= x1 and y0 <= f["box"][1] + f["box"][3] / 2 <= y1]
     assignments = tracker.update([f["box"] for f in faces])
+    # Quality first, then longest-waiting track: a blurry face must not
+    # consume an embedding slot while a good face waits, and detector
+    # ordering must not starve a persistent track.
+    assessments = [assess_quality(frame, face, settings) for face in faces]
+    waiting = [
+        track_id for position, (track_id, need_check) in enumerate(assignments)
+        if need_check and assessments[position][0]
+    ]
+    waiting.sort(key=lambda tid: (-tracker.tracks[tid].since_check, tid))
+    embed_tids = set(waiting[:MAX_EMBEDS_PER_CYCLE]) if MAX_EMBEDS_PER_CYCLE > 0 else set()
+    metrics = getattr(tracker, "metrics", None)
+    if metrics is None:
+        metrics = {"embeddings": 0, "quality_rejected": 0, "waiting": 0}
+        tracker.metrics = metrics
+    metrics["waiting"] = max(0, len(waiting) - len(embed_tids))
     detections = []
-    for face, (track_id, need_check) in zip(faces, assignments):
-        ok, quality_reason, quality = assess_quality(frame, face)
+    gallery_snapshot = None
+    for position, (face, (track_id, need_check)) in enumerate(zip(faces, assignments)):
+        ok, quality_reason, quality = assessments[position]
         match = None
         if need_check and models_error is None:
-            if ok:
+            if not ok:
+                # Quality rejection casts no vote: only real embedded
+                # checks may advance or break a 3-of-5 sequence. The
+                # track keeps needing a check (since_check is untouched),
+                # so the first good frame embeds immediately instead of
+                # waiting out a recheck interval. Metrics still count it.
+                metrics["quality_rejected"] += 1
+            elif track_id in embed_tids:
+                if gallery_snapshot is None:
+                    gallery_snapshot = gallery_embeddings()
                 embedding = embed_face(frame, face)
-                match = best_match(embedding, gallery_embeddings(), COSINE_THRESHOLD, MARGIN)
-                tracker.record_candidate(track_id, match["user_id"])
-            else:
-                # A failed quality gate is still a check outcome: without
-                # this the track stays "Checking" forever.
-                tracker.record_candidate(track_id, None)
+                match = best_match(embedding, gallery_snapshot, COSINE_THRESHOLD, MARGIN)
+                tracker.record_candidate(track_id, match["user_id"], score=match.get("score"))
+                metrics["embeddings"] += 1
+            # else: quality-approved but waiting for a slot. No candidate
+            # is recorded, so since_check keeps growing and this track
+            # wins priority in a later cycle.
         state, uid = tracker.state(track_id)
-        identity = None
-        if state == "recognized" and can_see_identities:
-            info = gallery_info(uid)
-            if info:
-                identity = {
-                    "displayId": info.get("display_id"),
-                    "name": info.get("full_name"),
-                    "program": info.get("program"),
-                }
-            else:
-                state = "unknown"
-        elif state == "recognized" and not can_see_identities:
-            state = "unknown"  # boxes only for roles without identity permission
+        identity = _identity_for(uid) if can_see_identities else None
+        if state == "recognized" and identity is None:
+            state = "unknown"  # no gallery entry or no identity permission
         entry = {
             "box": [round(v, 1) for v in face["box"]],
             "trackId": track_id,
             "state": state,
             "identity": identity,
-            "tooFar": (not ok) and quality["width"] < MIN_FACE_WIDTH,
+            "tooFar": (not ok) and quality["width"] < int(settings.get("min_face_width") or MIN_FACE_WIDTH),
             "quality": {**quality, "ok": ok, "reason": quality_reason},
         }
         if diagnostics and match is not None:
@@ -830,17 +939,12 @@ def process_frame(frame, can_see_identities: bool, tracker: IoUVoteTracker, diag
     # Tracks kept alive by Kalman prediction across 1-2 missed detections.
     for track_id, box in tracker.coasted():
         state, uid = tracker.state(track_id)
-        identity = None
-        if state == "recognized" and can_see_identities:
-            info = gallery_info(uid)
-            if info:
-                identity = {"displayId": info.get("display_id"), "name": info.get("full_name"), "program": info.get("program")}
-            else:
-                state = "unknown"
-        elif state == "recognized" and not can_see_identities:
+        identity = _identity_for(uid) if can_see_identities else None
+        if state == "recognized" and identity is None:
             state = "unknown"
         detections.append({"box": [round(v, 1) for v in box], "trackId": track_id, "state": state, "identity": identity, "coasted": True})
 
+    _dedupe_same_identity(detections, tracker)
     processed_times.append(time.time())
     return detections
 
@@ -967,6 +1071,13 @@ def verify_token(token: str):
         return False, False
 
 
+def wants_frames(query):
+    """False only when the client explicitly asks for detections-only
+    (frames=0): used by gateway/HLS tiles that already show video and
+    only need JSON detections, saving JPEG bandwidth."""
+    return (query.get("frames") or ["1"])[0] != "0"
+
+
 async def ws_handler(ws):
     try:
         path = ws.request.path
@@ -983,6 +1094,7 @@ async def ws_handler(ws):
         can_see = False
     diagnostics = (query.get("diagnostics") or ["0"])[0] == "1" and can_see
     wants_faces = (query.get("faces") or ["1"])[0] == "1"
+    send_frames = wants_frames(query)
     sources.acquire(source_id)
     source_for_faces = sources.get(source_id)
     if wants_faces and source_for_faces is not None:
@@ -1020,14 +1132,14 @@ async def ws_handler(ws):
                     "height": int(frame.shape[0]),
                     "cameraOpen": source.is_open(),
                     "fps": round(fps_now(), 1),
-                    "frame": frame_b64(frame),
+                    "frame": frame_b64(frame) if send_frames else None,
                     "detections": detections,
                     **({"diag": source.diagnostics()} if diagnostics else {}),
                 }))
             elif frame is None or not source.is_open():
                 await ws.send(json.dumps({
                     "type": "status", "cameraOpen": False, "source": source_id,
-                    "message": "Camera offline — waiting for frames…",
+                    "message": "Camera offline. Waiting for frames.",
                     "detections": [],
                 }))
             await asyncio.sleep(max(0.0, interval - (time.time() - tick)))

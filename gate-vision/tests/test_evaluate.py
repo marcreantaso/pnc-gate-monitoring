@@ -112,3 +112,12 @@ def test_process_image_flows_through_production_stages(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "detect_faces", lambda _f: [])
     record = evaluate.process_image(person / "ok.jpg")
     assert record["stage"] == "no_detection" and record["reasonCode"] == "no_face_detected"
+
+
+def test_face_size_buckets():
+    assert evaluate.face_size_bucket(None) == "no_detection"
+    assert evaluate.face_size_bucket(23) == "lt40"
+    assert evaluate.face_size_bucket(47) == "40-59"
+    assert evaluate.face_size_bucket(70) == "60-79"
+    assert evaluate.face_size_bucket(100) == "80-119"
+    assert evaluate.face_size_bucket(250) == "ge120"

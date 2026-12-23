@@ -30,7 +30,9 @@ async function resetAll() {
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+  <details class="border-t border-[var(--border)] pt-3">
+    <summary class="cursor-pointer text-[11px] font-semibold uppercase text-[var(--text-muted)]">Danger zone</summary>
+    <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
     <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
@@ -51,7 +53,8 @@ async function resetAll() {
       </button>
     </div>
     <span class="font-mono-tabular text-[10px] text-[var(--text-muted)]">{{ person.faceProfile.samplesCount }} sample(s)</span>
-  </div>
+    </div>
+  </details>
 
   <BaseModal :open="deleteOpen" title="Delete Face Profile" @close="deleteOpen = false">
     <div class="space-y-4">

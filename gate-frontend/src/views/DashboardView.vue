@@ -100,25 +100,6 @@ const transactions = computed(() => {
   return list.filter((t) => manilaHourLabel(t.scannedAt) === selectedHour.value);
 });
 
-const stats = computed(() => {
-  const s = dashboard.summary;
-  if (!s) return [];
-  return [
-    { label: 'Inside Campus', value: String(s.insideCount), tone: 'text-[var(--success)]', sub: '' },
-    { label: 'Entries Today', value: String(s.entriesToday), tone: 'text-[var(--text)]', sub: '' },
-    { label: 'Exits Today', value: String(s.exitsToday), tone: 'text-[var(--text)]', sub: '' },
-    { label: 'Failed Today', value: String(s.failedToday), tone: 'text-[var(--danger)]', sub: '' },
-    { label: 'Active Gates', value: `${s.activeGates}/${s.totalGates}`, tone: 'text-[var(--text)]', sub: '' },
-    {
-      label: 'Camera Availability',
-      value: `${s.cameraAvailability.percent}%`,
-      tone: 'text-[var(--text)]',
-      sub: `${s.cameraAvailability.online}/${s.cameraAvailability.total} online`,
-    },
-    { label: 'Open Alerts', value: String(s.openAlerts), tone: 'text-[var(--warning)]', sub: '' },
-  ];
-});
-
 useRealtime({
   events: [
     { channel: 'gates', event: '.access.decided' },
@@ -139,13 +120,35 @@ onMounted(() => dashboard.load());
 
     <template v-else-if="dashboard.summary">
       <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card v-for="stat in stats" :key="stat.label">
-          <CardContent class="px-5">
-            <p class="text-xs text-[var(--text-muted)]">{{ stat.label }}</p>
-            <p :class="['mt-2 text-3xl font-extrabold tabular-nums', stat.tone]">{{ stat.value }}</p>
-            <p v-if="stat.sub" class="text-xs text-[var(--text-muted)]">{{ stat.sub }}</p>
-          </CardContent>
-        </Card>
+        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
+          <p class="text-xs text-[var(--text-muted)]">Inside Campus</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--success)]">{{ dashboard.summary.insideCount }}</p>
+        </div>
+        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
+          <p class="text-xs text-[var(--text-muted)]">Entries Today</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ dashboard.summary.entriesToday }}</p>
+        </div>
+        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
+          <p class="text-xs text-[var(--text-muted)]">Exits Today</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ dashboard.summary.exitsToday }}</p>
+        </div>
+        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
+          <p class="text-xs text-[var(--text-muted)]">Failed Today</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--danger)]">{{ dashboard.summary.failedToday }}</p>
+        </div>
+        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
+          <p class="text-xs text-[var(--text-muted)]">Active Gates</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ dashboard.summary.activeGates }}/{{ dashboard.summary.totalGates }}</p>
+        </div>
+        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5">
+          <p class="text-xs text-[var(--text-muted)]">Camera Availability</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--text)]">{{ dashboard.summary.cameraAvailability.percent }}%</p>
+          <p class="text-xs text-[var(--text-muted)]">{{ dashboard.summary.cameraAvailability.total === 0 ? 'No cameras configured' : `${dashboard.summary.cameraAvailability.online}/${dashboard.summary.cameraAvailability.total} online` }}</p>
+        </div>
+        <div class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-5 lg:col-span-2">
+          <p class="text-xs text-[var(--text-muted)]">Open Alerts</p>
+          <p class="mt-2 text-3xl font-semibold font-mono-tabular text-[var(--warning)]">{{ dashboard.summary.openAlerts }}</p>
+        </div>
       </section>
 
       <Card>

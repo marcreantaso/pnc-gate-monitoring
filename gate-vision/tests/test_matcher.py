@@ -158,14 +158,14 @@ def test_tracker_assigns_stable_ids_by_iou():
 
 def test_three_of_five_voting_before_label_shown():
     tracker = IoUVoteTracker()
-    # Checks happen on frames 0,5,10,... (recheck_unconfirmed=5).
-    boxes = [[[0, 0, 100, 100]]] * 16
-    candidates = {0: "u1", 5: "u1", 10: "other", 15: "u1"}
+    # Checks happen on frames 0,3,6,... (recheck_unconfirmed=3).
+    boxes = [[[0, 0, 100, 100]]] * 10
+    candidates = {0: "u1", 3: "u1", 6: "other", 9: "u1"}
     states = run_frames(tracker, boxes, candidates)
     assert states[0][0][0] == "checking"
-    assert states[5][0][0] == "checking"  # only 2 of last 5 so far
-    assert states[10][0][0] == "checking"  # mixed votes
-    assert states[15][0] == ("recognized", "u1")  # 3 of last 5 wins
+    assert states[3][0][0] == "checking"  # only 2 of last 5 so far
+    assert states[6][0][0] == "checking"  # mixed votes
+    assert states[9][0] == ("recognized", "u1")  # 3 of last 5 wins
 
 
 def test_unknown_after_first_failed_check():
@@ -176,14 +176,16 @@ def test_unknown_after_first_failed_check():
 
 def test_identity_switch_needs_three_consecutive():
     tracker = IoUVoteTracker()
-    boxes = [[[0, 0, 100, 100]]] * 75
-    candidates = {0: "u1", 5: "u1", 10: "u1", 20: "u2", 30: "u2", 40: "u1", 50: "u2", 60: "u2", 70: "u2"}
+    # Unconfirmed checks at 0,3,6 confirm u1; confirmed rechecks every
+    # 10 frames after that: 16,26,36,46,56,66.
+    boxes = [[[0, 0, 100, 100]]] * 70
+    candidates = {0: "u1", 3: "u1", 6: "u1", 16: "u2", 26: "u2", 36: "u1", 46: "u2", 56: "u2", 66: "u2"}
     states = run_frames(tracker, boxes, candidates)
-    assert states[10][0] == ("recognized", "u1")
-    assert states[30][0] == ("recognized", "u1")  # 2 consecutive u2 not enough
-    assert states[40][0] == ("recognized", "u1")  # u1 win resets the streak
-    assert states[60][0] == ("recognized", "u1")  # only 2 consecutive again
-    assert states[70][0] == ("recognized", "u2")  # 3rd consecutive switches
+    assert states[6][0] == ("recognized", "u1")
+    assert states[26][0] == ("recognized", "u1")  # 2 consecutive u2 not enough
+    assert states[36][0] == ("recognized", "u1")  # u1 win resets the streak
+    assert states[56][0] == ("recognized", "u1")  # only 2 consecutive again
+    assert states[66][0] == ("recognized", "u2")  # 3rd consecutive switches
 
 
 def test_only_new_or_stale_tracks_need_checks():
@@ -196,8 +198,8 @@ def test_only_new_or_stale_tracks_need_checks():
         if assignments[0][1]:
             tracker.record_candidate(assignments[0][0], "u1")
     assert needs[0] is True
-    assert needs[1:5] == [False] * 4  # not every frame
-    assert needs[5] is True  # periodic re-check of unconfirmed track
+    assert needs[1:3] == [False] * 2  # not every frame
+    assert needs[3] is True  # periodic re-check of unconfirmed track
 
 
 def test_quality_gate_reports_brightness():
@@ -278,3 +280,77 @@ def test_kalman_coasts_through_two_missed_detections():
     assert [t for t, _ in tracker.coasted()] == [tid]  # second miss still coasted
     tracker.update([])
     assert tracker.coasted() == []  # third miss: track is no longer shown
+
+
+def test_recognition_settings_defaults_and_overrides():
+    import server  # noqa: PLC0415
+
+    defaults = server.recognition_settings({})
+    assert defaults["detect_width"] == server.DETECT_WIDTH
+    assert defaults["min_face_width"] == server.MIN_FACE_WIDTH
+    assert defaults["roi"] is None
+
+    custom = server.recognition_settings({
+        "detect_width": 1920, "min_face_width": 100,
+        "recognition_config": {"roi": {"x": 0.1, "y": 0.1, "w": 0.8, "h": 0.8},
+                               "min_sharpness": 45, "min_brightness": 55},
+    })
+    assert custom["detect_width"] == 1920 and custom["min_face_width"] == 100
+    assert custom["roi"]["w"] == 0.8 and custom["min_sharpness"] == 45
+
+
+def test_assess_quality_honors_per_camera_min_width():
+    import server  # noqa: PLC0415
+
+    rng = np.random.default_rng(7)
+    frame = rng.integers(80, 180, size=(200, 200, 3), dtype=np.uint8)
+    face = {"box": [50, 50, 100, 100], "score": 0.9,
+            "landmarks": [[80, 80], [120, 82], [100, 100], [85, 125], [115, 125]]}
+    ok, _reason, quality = server.assess_quality(frame, face, {"min_face_width": 150})
+    assert ok is False and quality["reasonCode"] == "too_small"
+    ok, _reason, _quality = server.assess_quality(frame, face, {"min_face_width": 80})
+    assert ok is True
+
+
+def _confirmed_tracker(who="alice", checks=3):
+    tracker = IoUVoteTracker()
+    tracker.update([[0, 0, 100, 100]])
+    tid = next(iter(tracker.tracks))
+    for _ in range(checks):
+        tracker.record_candidate(tid, who)
+    assert tracker.state(tid) == ("recognized", who)
+    return tracker, tid
+
+
+def test_unknown_interrupts_pending_identity_switch():
+    tracker, tid = _confirmed_tracker()
+    tracker.record_candidate(tid, "bob")
+    tracker.record_candidate(tid, None)  # interrupts Bob's sequence
+    tracker.record_candidate(tid, "bob")
+    tracker.record_candidate(tid, "bob")
+    # Only 2 consecutive Bob matches since the Unknown: still Alice.
+    assert tracker.state(tid) == ("recognized", "alice")
+    tracker.record_candidate(tid, "bob")
+    assert tracker.state(tid) == ("recognized", "bob")
+
+
+def test_repeated_unknown_expires_confirmed_identity():
+    tracker, tid = _confirmed_tracker()
+    for _ in range(4):  # below the expiry threshold: brief grace
+        tracker.record_candidate(tid, None)
+    assert tracker.state(tid) == ("recognized", "alice")
+    tracker.record_candidate(tid, None)  # 5th consecutive Unknown expires it
+    assert tracker.state(tid) != ("recognized", "alice")
+    # A new person on this track starts from zero, never inheriting Alice.
+    tracker.record_candidate(tid, "bob")
+    assert tracker.state(tid) != ("recognized", "alice")
+
+
+def test_positive_candidate_resets_unknown_streak():
+    tracker, tid = _confirmed_tracker()
+    for _ in range(4):
+        tracker.record_candidate(tid, None)
+    tracker.record_candidate(tid, "alice")  # positive evidence resets the streak
+    for _ in range(4):
+        tracker.record_candidate(tid, None)
+    assert tracker.state(tid) == ("recognized", "alice")

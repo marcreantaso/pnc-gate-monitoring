@@ -32,7 +32,7 @@ export interface FaceDetection {
   box: [number, number, number, number];
   trackId: number;
   state: 'recognized' | 'unknown' | 'checking';
-  identity: { displayId: string | null; name: string | null; program: string | null } | null;
+  identity: { displayId: string | null; name: string | null; program: string | null; department?: string | null } | null;
   label?: string | null;
   quality?: { width: number; height?: number; sharpness: number; frontal: boolean; ok: boolean; reason: string | null; reasonCode?: string; brightness?: number; contrast?: number; score?: number; yaw?: number | null; roll?: number | null; outsideFrame?: boolean; landmarksInside?: boolean };
   match?: { score: number | null; margin: number | null; second: number | null };
@@ -197,6 +197,9 @@ export interface CameraRecord {
   rotation: number;
   mirror: boolean;
   lineConfig: { x1: number; y1: number; x2: number; y2: number } | null;
+  detectWidth?: number | null;
+  minFaceWidth?: number | null;
+  recognitionConfig?: { roi?: { x: number; y: number; w: number; h: number }; min_sharpness?: number; min_brightness?: number } | null;
   hasRtspUrl: boolean;
 }
 

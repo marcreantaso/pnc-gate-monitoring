@@ -51,6 +51,8 @@ const displayWidth = computed(() => (isDeviceSource.value ? deviceWidth.value ||
 const displayHeight = computed(() => (isDeviceSource.value ? deviceHeight.value || 480 : frameHeight.value));
 const displayFps = computed(() => (isDeviceSource.value ? deviceFps.value : streamFps.value));
 const displayChecks = computed(() => (isDeviceSource.value ? deviceChecks.value : checks.value));
+const checklistOpen = ref(false);
+const passedChecks = computed(() => displayChecks.value.filter((c) => c.ok === true).length);
 const secureUrlHint = computed(() =>
   typeof window === 'undefined' ? '' : window.location.protocol === 'https:' ? window.location.href : `https://${window.location.hostname}:5173`,
 );
@@ -265,10 +267,10 @@ void loadCameras();
               </div>
             </div>
 
-            <div v-if="!cameraExpanded" class="grid grid-cols-3 gap-2">
+            <div v-if="!cameraExpanded && poses.length" class="grid grid-cols-3 gap-2">
               <div v-for="(label, i) in poseLabels" :key="label" class="relative overflow-hidden rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)]">
                 <img v-if="poses[i]" :src="poses[i]" :alt="`${label} pose`" class="h-14 w-full object-cover" />
-                <div v-else class="flex h-14 items-center justify-center text-[10px] text-[var(--text-muted)]">–</div>
+                <div v-else class="flex h-14 items-center justify-center text-[10px] text-[var(--text-muted)]">No photo</div>
                 <span class="absolute bottom-0 inset-x-0 bg-black/60 py-0.5 text-center text-[9px] font-semibold text-white">{{ label }}</span>
                 <span v-if="poses[i]" class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--brand-500)] text-[9px] font-bold text-[var(--on-brand)]">✓</span>
               </div>
@@ -345,6 +347,8 @@ void loadCameras();
               </button>
             </div>
 
+            <p v-if="!isDeviceSource && sourceId !== 'webcam'" class="text-[10px] text-[var(--text-muted)]">Enroll facing this camera from about 1.5 to 2.5 m.</p>
+
             <div v-show="!cameraExpanded || menuVisible" :class="cameraExpanded ? 'mt-3 max-h-[32vh] space-y-3 overflow-y-auto' : 'mt-3 space-y-3'">
               <p class="text-[11px] font-bold text-[var(--text)]">{{ poseInstruction }}</p>
               <p v-if="isDeviceSource && !deviceCameraSupported" class="text-[10px] font-semibold text-[var(--danger)]">
@@ -355,8 +359,11 @@ void loadCameras();
               </p>
 
               <div class="rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] p-3">
-                <h3 class="mb-2 text-[11px] font-bold text-[var(--text)]">Biometric Enrollment Quality Checklist</h3>
-                <ul class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px]">
+                <button type="button" class="flex w-full items-center justify-between text-left cursor-pointer" @click="checklistOpen = !checklistOpen">
+                  <span class="text-[11px] font-bold text-[var(--text)]">Quality</span>
+                  <span class="font-mono-tabular text-[10px] text-[var(--text-muted)]">{{ passedChecks }}/{{ displayChecks.length }} {{ checklistOpen ? 'Hide' : 'Details' }}</span>
+                </button>
+                <ul v-if="checklistOpen" class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px]">
                   <li v-for="check in displayChecks" :key="check.label" class="flex items-center gap-1.5" :title="check.detail">
                     <span :class="['font-bold', check.ok === true ? 'text-[var(--success)]' : check.ok === false ? 'text-[var(--danger)]' : 'text-[var(--text-muted)]']">
                       {{ check.ok === true ? '✓' : check.ok === false ? '✗' : '○' }}
@@ -367,7 +374,7 @@ void loadCameras();
               </div>
 
               <label class="flex items-center justify-between gap-3 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2 text-[10px] text-[var(--text)] cursor-pointer">
-                <span>Biometric Consent &amp; Data Privacy Agreement Signed</span>
+                <span title="Biometric Consent and Data Privacy Agreement Signed">Consent signed</span>
                 <span class="relative inline-flex h-4 w-8 shrink-0 items-center rounded-full transition-colors" :class="consentChecked ? 'bg-[var(--brand-500)]' : 'bg-[var(--border)]'">
                   <input v-model="consentChecked" type="checkbox" class="peer sr-only" />
                   <span class="absolute h-3 w-3 rounded-full bg-white transition-transform" :class="consentChecked ? 'translate-x-4' : 'translate-x-0.5'" />
@@ -390,10 +397,10 @@ void loadCameras();
               <p v-if="isDeviceSource && deviceDetection?.quality?.reason" class="text-[10px] text-[var(--text-muted)]">{{ deviceDetection.quality?.reason }}</p>
               <p v-if="!isDeviceSource && bestDetection?.quality?.reason" class="text-[10px] text-[var(--text-muted)]">{{ bestDetection.quality.reason }}</p>
 
-              <div v-if="cameraExpanded" class="grid grid-cols-3 gap-2">
+              <div v-if="cameraExpanded && poses.length" class="grid grid-cols-3 gap-2">
                 <div v-for="(label, i) in poseLabels" :key="label" class="relative overflow-hidden rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)]">
                   <img v-if="poses[i]" :src="poses[i]" :alt="`${label} pose`" class="h-14 w-full object-cover" />
-                  <div v-else class="flex h-14 items-center justify-center text-[10px] text-[var(--text-muted)]">–</div>
+                  <div v-else class="flex h-14 items-center justify-center text-[10px] text-[var(--text-muted)]">No photo</div>
                   <span class="absolute bottom-0 inset-x-0 bg-black/60 py-0.5 text-center text-[9px] font-semibold text-white">{{ label }}</span>
                   <span v-if="poses[i]" class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--brand-500)] text-[9px] font-bold text-[var(--on-brand)]">✓</span>
                 </div>

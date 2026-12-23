@@ -42,7 +42,7 @@ class PurgePrototypeData extends Command
         $this->line('Prototype cameras: '.$plan['cameraIds']->implode(', '));
 
         if (!$force) {
-            $this->warn('Dry run only — nothing deleted. Re-run with --force after confirming a mysqldump backup exists.');
+            $this->warn('Dry run only. Nothing deleted. Re-run with --force after confirming a mysqldump backup exists.');
 
             return self::SUCCESS;
         }

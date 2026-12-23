@@ -56,14 +56,9 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
           <span class="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-muted)]">
             {{ person.isInside ? 'INSIDE' : 'OUTSIDE' }}
           </span>
-          <span v-if="enrolled()" class="rounded-full border border-[var(--pill-border)] bg-[var(--pill-bg)] px-2 py-0.5 text-[10px] font-bold text-[var(--pill-text)]">
-            ENROLLED
-          </span>
         </div>
-        <p class="mt-1 text-xs font-mono-tabular text-[var(--text-muted)]">{{ person.displayId }}</p>
-        <p class="text-xs text-[var(--text-muted)]">{{ person.department }}</p>
-        <p v-if="person.program || person.yearLevel || person.section" class="text-xs text-[var(--text-muted)]">
-          {{ [person.program, person.yearLevel, person.section && `Section ${person.section}`].filter(Boolean).join(' · ') }}
+        <p class="mt-1 truncate text-xs font-mono-tabular text-[var(--text-muted)]">
+          {{ [person.displayId, person.department, person.program, person.yearLevel, person.section && `Section ${person.section}`].filter(Boolean).join(' · ') }}
         </p>
       </div>
       <div class="flex shrink-0 gap-2">
@@ -80,7 +75,7 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
       </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-[var(--border)] pt-4 min-w-0 items-center">
+    <div class="border-t border-[var(--border)] pt-4 min-w-0 space-y-3">
       <div class="space-y-2 min-w-0">
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Credentials &amp; Tokens</h3>
@@ -103,9 +98,7 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
         />
       </div>
 
-      <div class="space-y-2 min-w-0">
-        <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Assign Barcode</h3>
-        <form class="flex items-center gap-1.5" @submit.prevent="assign">
+      <form class="flex items-center gap-1.5" @submit.prevent="assign">
           <select v-model="credType" class="h-10 shrink-0 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2 text-xs text-[var(--text)]">
             <option value="BARCODE">Barcode</option>
             <option value="RFID">RFID</option>
@@ -118,8 +111,7 @@ const enrolled = () => Boolean(props.person.faceProfile.enrolled || props.person
             class="h-10 min-w-0 flex-1 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-2.5 text-xs font-mono-tabular text-[var(--text)] focus:border-[var(--brand-500)]"
           />
           <button type="submit" class="h-10 shrink-0 rounded-lg bg-[var(--brand-500)] px-3 text-xs font-bold text-[var(--on-brand)] cursor-pointer">Assign</button>
-        </form>
-      </div>
+      </form>
     </div>
 
     <BaseModal :open="deleteTarget !== null" title="Delete Token" @close="deleteTarget = null">

@@ -36,11 +36,13 @@ async function submit() {
     </template>
 
     <form class="flex flex-col" @submit.prevent="submit">
-      <img
-        :src="resolvedTheme === 'light' ? '/images/uc-logo-light.png' : '/images/uc-logo.png'"
-        alt="University of Cabuyao"
-        class="mb-[28px] w-full h-auto object-contain"
-      />
+      <div class="mx-auto mb-5 w-full max-w-[320px] rounded-lg border border-[var(--border)] bg-[var(--logo-surface)] px-4 py-3">
+        <img
+          :src="`${base}${resolvedTheme === 'light' ? 'images/uc-logo-light.png' : 'images/uc-logo.png'}`"
+          alt="University of Cabuyao"
+          class="w-full h-auto object-contain"
+        />
+      </div>
 
       <div class="mb-4 text-center">
         <p class="text-[21px] font-semibold leading-tight tracking-wide text-[var(--text)] whitespace-nowrap">

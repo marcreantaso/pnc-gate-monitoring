@@ -156,9 +156,8 @@ async function changePage(target: number) {
 
         <FaceEnrollmentCard :person="selected" @enrolled="enrollment.fetchUsers(enrollment.page)" />
 
-        <section class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
+        <section v-if="enrollment.history.length" class="rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
           <h3 class="text-xs font-bold uppercase text-[var(--text-muted)]">Access History</h3>
-          <p v-if="!enrollment.history.length" class="text-xs text-[var(--text-muted)]">No access logs for this person.</p>
           <div v-for="log in enrollment.history" :key="log.id" class="flex items-center justify-between gap-2 rounded-[var(--radius-input)] border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs">
             <span class="truncate font-mono-tabular text-[var(--text-muted)]">{{ formatDateTime(log.scannedAt) }} · {{ log.gateName }} · {{ log.direction }}</span>
             <span :class="['shrink-0 font-bold uppercase', log.decision === 'GRANTED' ? 'text-[var(--success)]' : 'text-[var(--danger)]']">{{ log.decision }}</span>

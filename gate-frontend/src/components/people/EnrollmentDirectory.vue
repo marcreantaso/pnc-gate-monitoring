@@ -94,15 +94,14 @@ function rangeLabel() {
         @click="emit('select', u.id)"
       >
         <div class="flex items-start justify-between gap-2 min-w-0">
-          <p class="min-w-0 truncate text-sm font-bold uppercase text-[var(--text)]">{{ u.fullName }}</p>
-          <span :class="['shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold', u.status === 'active' ? 'border-[var(--pill-border)] bg-[var(--pill-bg)] text-[var(--pill-text)]' : 'border-[var(--danger)] text-[var(--danger)]']">
+          <p class="min-w-0 truncate text-sm font-bold uppercase tracking-[0.02em] text-[var(--text)]">{{ u.fullName }}</p>
+          <span style="letter-spacing: 0.05em" :class="['shrink-0 rounded-full border px-2 py-0.5 font-mono-tabular text-[11px] font-semibold uppercase', u.status === 'active' ? 'border-[var(--pill-border)] bg-[var(--pill-bg)] text-[var(--pill-text)]' : 'border-[var(--danger)] text-[var(--danger)]']">
             {{ badge(u) }}
           </span>
         </div>
         <p class="mt-0.5 truncate text-xs font-mono-tabular text-[var(--text-muted)]">
-          ID: {{ u.displayId }} · {{ [u.program, u.yearLevel].filter(Boolean).join(' ') || u.department }}
+          ID: {{ u.displayId }} · {{ [u.program, u.yearLevel, u.department].filter(Boolean).join(' · ') }}
         </p>
-        <p class="truncate text-[11px] text-[var(--text-muted)]">{{ u.department }}</p>
       </button>
     </div>
 

@@ -109,6 +109,7 @@ it('serves the gallery only with the vision secret and logs every fetch', functi
         ->getJson('/api/internal/face-gallery')
         ->assertOk()
         ->assertJsonPath('data.0.display_id', '2026-0001')
+        ->assertJsonPath('data.0.department', 'BSCS')
         ->assertJsonPath('data.0.model', 'sface');
 
     expect(SecurityLog::where('event_type', 'face.gallery_fetched')->count())->toBe(1);

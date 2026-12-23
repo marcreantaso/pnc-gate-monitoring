@@ -47,8 +47,8 @@ class ReportService
                     ->map(fn ($l) => [
                         'id' => $l->id,
                         'personName' => $l->user?->full_name ?? 'Unknown',
-                        'displayId' => $l->user?->display_id ?? '-',
-                        'gateName' => $l->gate?->name ?? '-',
+                        'displayId' => $l->user?->display_id ?? 'Unknown',
+                        'gateName' => $l->gate?->name ?? 'Unknown',
                         'direction' => $l->direction->value,
                         'decision' => $l->decision->value,
                         'reason' => $l->reason,
