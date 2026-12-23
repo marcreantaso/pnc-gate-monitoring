@@ -21,6 +21,7 @@ class EnrollFaceRequest extends FormRequest
             // still accepted for API compatibility but is never produced
             // by the enrollment UI anymore.
             'frame' => ['nullable', 'file', 'image', 'max:5120'],
+            'pose' => ['nullable', 'string', 'in:front,left,right'],
             'embedding.*' => ['nullable', 'numeric', 'between:-10,10'],
             'embedding' => ['nullable', 'array', 'size:128', function (string $attribute, mixed $value, \Closure $fail) {
                 if ($value === null) {

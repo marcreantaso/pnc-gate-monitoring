@@ -33,6 +33,7 @@ export interface FaceDetection {
   trackId: number;
   state: 'recognized' | 'unknown' | 'checking';
   identity: { displayId: string | null; name: string | null; program: string | null } | null;
+  label?: string | null;
   quality?: { width: number; height?: number; sharpness: number; frontal: boolean; ok: boolean; reason: string | null; reasonCode?: string; brightness?: number; contrast?: number; score?: number; yaw?: number | null; roll?: number | null; outsideFrame?: boolean; landmarksInside?: boolean };
   match?: { score: number | null; margin: number | null; second: number | null };
   coasted?: boolean;

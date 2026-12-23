@@ -140,7 +140,7 @@ def embed_face(frame, face) -> np.ndarray:
         return normalize(recognizer.feature(recognizer.alignCrop(frame, row)).flatten())
 
 
-def assess_quality(frame, face):
+def assess_quality(frame, face, profile_pose=False):
     fx, fy, fw, fh = [float(v) for v in face["box"]]
     frame_h, frame_w = frame.shape[:2]
     # Measured before clamping: a box crossing the frame edge is truncated
@@ -155,20 +155,32 @@ def assess_quality(frame, face):
     brightness = round(float(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)[..., 2].mean()), 1) if crop.size else 0.0
     contrast = round(float(gray.std()), 1) if gray is not None and gray.size else 0.0
     frontal = frontal_ok(face["landmarks"], w)
+    metrics = pose_metrics(face["landmarks"], w)
+    yaw = metrics.get("yaw")
+    # Profile poses (enrollment left/right samples) intentionally turn the
+    # head, so the frontal gate is replaced by "turned enough, still visible".
+    turned_enough = yaw is not None and abs(yaw) >= 0.25
+    profile_reason = None
+    if profile_pose and (frontal or not turned_enough):
+        profile_reason = "Face not turned enough for a profile pose - turn your head to the side."
     score = round(float(face["score"]), 3)
-    result = quality_assessment(w, sharpness, frontal, brightness=brightness, height=h,
+    result = quality_assessment(w, sharpness, frontal or (profile_pose and turned_enough), brightness=brightness, height=h,
                                 score=score, outside_frame=outside_frame,
                                 landmarks_inside=landmarks_inside)
     quality = {"width": w, "height": h, "sharpness": round(sharpness, 1), "frontal": frontal,
                "brightness": brightness, "contrast": contrast, "score": score,
                "outsideFrame": outside_frame, "landmarksInside": landmarks_inside,
-               "reasonCode": result["reason_code"], **pose_metrics(face["landmarks"], w)}
-    return result["ok"], result["reason"], quality
+               "reasonCode": "not_turned" if profile_reason and result["ok"] else result["reason_code"],
+               **metrics}
+    ok = result["ok"] and profile_reason is None
+    reason = None if ok else (result["reason"] or profile_reason)
+    return ok, reason, quality
 
 
-def embed_jpeg(data: bytes):
+def embed_jpeg(data: bytes, pose: str = "front"):
     """Returns (ok, embedding|None, quality dict, reason|None) for the
-    single face in an enrollment image. Zero or multiple faces reject."""
+    single face in an enrollment image. Zero or multiple faces reject.
+    pose=left/right allows a turned head for profile enrollment samples."""
     if models_error:
         return False, None, {}, models_error
     frame = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
@@ -187,7 +199,7 @@ def embed_jpeg(data: bytes):
         # Silently picking the largest face could enroll a bystander.
         return False, None, {"reasonCode": "multiple_faces_detected", "faceCount": len(faces)}, "Multiple faces detected — only the enrolled person should be in frame."
     face = faces[0]
-    ok, reason, quality = assess_quality(frame, face)
+    ok, reason, quality = assess_quality(frame, face, profile_pose=pose in ("left", "right"))
     if not ok:
         return False, None, quality, reason
     try:
@@ -916,14 +928,16 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {"galleryCount": len(gallery_embeddings())})
             return
 
-        if self.path == "/embed":
+        parsed_path = urlparse(self.path)
+        if parsed_path.path == "/embed":
             length = int(self.headers.get("Content-Length", "0"))
             data = self.rfile.read(length) if length > 0 else b""
+            pose = (parse_qs(parsed_path.query).get("pose") or ["front"])[0]
             if models_error:
                 self._send(503, {"ok": False, "embedding": None, "quality": {}, "reason": models_error})
                 return
-            ok, embedding, quality, reason = embed_jpeg(data)
-            print(f"embed: ok={ok} quality={quality} reason={reason}", flush=True)
+            ok, embedding, quality, reason = embed_jpeg(data, pose)
+            print(f"embed: pose={pose} ok={ok} quality={quality} reason={reason}", flush=True)
             self._send(200, {
                 "ok": ok,
                 "embedding": [round(float(v), 6) for v in embedding] if embedding is not None else None,

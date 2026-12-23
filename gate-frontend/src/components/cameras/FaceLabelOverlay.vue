@@ -8,6 +8,7 @@ const props = defineProps<{
   frameHeight: number;
   fit?: 'contain' | 'cover';
   diagnostics?: boolean;
+  mirror?: boolean;
 }>();
 
 const host = ref<HTMLElement | null>(null);
@@ -37,8 +38,10 @@ function boxStyle(d: FaceDetection): Record<string, string> {
   const ox = (cw - fw * scale) / 2;
   const oy = (ch - fh * scale) / 2;
   const [x, y, w, h] = d.box;
+  // Mirrored previews (selfie-style front camera) flip the frame horizontally.
+  const mx = props.mirror ? fw - x - w : x;
   return {
-    left: `${ox + x * scale}px`,
+    left: `${ox + mx * scale}px`,
     top: `${oy + y * scale}px`,
     width: `${w * scale}px`,
     height: `${h * scale}px`,
@@ -80,7 +83,7 @@ function diagnosticsText(d: FaceDetection): string {
         v-else
         class="absolute left-full top-0 ml-1 whitespace-nowrap rounded-[var(--radius-input)] bg-[var(--surface)]/90 px-1.5 py-0.5 text-[10px] font-bold text-[var(--text)]"
       >
-        <p>{{ d.tooFar ? `Too far (${d.quality?.width ?? '?'}px)` : d.state === 'checking' ? 'Checking' : 'Unknown' }}</p>
+        <p>{{ d.label ?? (d.tooFar ? `Too far (${d.quality?.width ?? '?'}px)` : d.state === 'checking' ? 'Checking' : 'Unknown') }}</p>
         <p v-if="diagnostics" class="font-mono-tabular text-[9px] font-normal text-[var(--text-muted)]">{{ diagnosticsText(d) }}</p>
       </div>
     </div>

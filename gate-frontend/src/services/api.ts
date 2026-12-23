@@ -26,9 +26,10 @@ import type {
   VerifyResponse,
 } from '../types';
 
-const runtimeHost = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || `${window.location.protocol}//${runtimeHost}:8000`;
+// Same origin by default: the dev server proxies /api to Laravel, and the
+// production build is served by Laravel itself. Works from localhost, a LAN
+// IP, or any hostname without changing configuration.
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || window.location.origin;
 
 const http = axios.create({
   baseURL: API_BASE_URL,
@@ -211,11 +212,13 @@ export const gateApi = {
   async enrollFace(
     userId: number,
     consented: boolean,
-    frame: Blob
+    frame: Blob,
+    pose: 'front' | 'left' | 'right' = 'front'
   ): Promise<PersonRecord> {
     const form = new FormData();
     form.append('frame', frame, 'frame.jpg');
     form.append('consented', consented ? '1' : '0');
+    form.append('pose', pose);
     const { data } = await http.post<{ data: PersonRecord }>(`/api/users/${userId}/face-profile`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });

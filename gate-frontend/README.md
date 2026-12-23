@@ -14,9 +14,31 @@ npm run build          # production build
 npm run lint           # tsc --noEmit
 ```
 
-Open **http://localhost:5173** in the browser — that is the website. `localhost:8000` is the Laravel API only (no website UI there). Always run frontend commands from this `gate-frontend/` directory — there is no root workspace; `npm ci` must run here, where `package-lock.json` lives.
+Open **https://localhost:5173** in the browser — that is the website. `localhost:8000` is the Laravel API only (no website UI there). Always run frontend commands from this `gate-frontend/` directory — there is no root workspace; `npm ci` must run here, where `package-lock.json` lives.
 
 If the page is blank/white: stop both dev servers, restart them as above, and hard-refresh the browser (Ctrl+Shift+R). A long-running dev server with a stale tab can show a blank page after dependencies change; check the browser Console/Network tabs and the Vite terminal for errors if it persists.
+
+## HTTPS and phone camera enrollment
+
+Phones only allow camera access on a secure origin, so the dev server runs HTTPS when certificates exist:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File ../scripts/make-cert.ps1   # once, or after your LAN IP changes
+npm run dev    # https://localhost:5173, and https://<lan-ip>:5173 from other devices
+```
+
+Vite proxies `/api`, `/sanctum` and `/broadcasting` to Laravel (`127.0.0.1:8000`), `/app` to Reverb (`8080`) and `/vision` to the OpenCV service (`8765`), so one HTTPS origin serves everything and only port 5173 needs to be reachable from the phone. Without `certs/` the server falls back to HTTP (camera then only works on localhost).
+
+First visit on a phone: copy `certs/dev-cert.crt` to the phone and trust it once (Android: Settings → Security → Install a certificate → CA certificate; iPhone: install the profile, then Settings → General → About → Certificate Trust Settings → enable full trust), then open `https://<lan-ip>:5173`.
+
+The face enrollment card has these camera sources:
+
+- **This device (phone camera)** — the camera of the device running the browser (front/back flippable). It is opened only after pressing **Enable Camera**; the browser then asks for permission. On phones this opens a full-screen face scanner (vertical oval guide, live quality checklist, eye button to hide/show the menu); the captured sample is embedded server-side by gate-vision `/embed`.
+- **Laptop Web Camera / configured cameras** — streamed from the OpenCV service (desktop default).
+
+Troubleshooting: no permission prompt → the page isn't served over HTTPS; permission denied → allow camera for the site in the browser settings and reload; camera busy → close other apps or tabs using it. The consent checkbox must be ticked before a sample can be captured.
+
+E2E (from the repo root, dev server running): `tests/enrollment-camera.spec.ts` drives the whole flow with a fake camera. It needs `FAKE_FACE_VIDEO` set to a Y4M video that contains a face, and skips otherwise.
 
 ## Backend setup
 

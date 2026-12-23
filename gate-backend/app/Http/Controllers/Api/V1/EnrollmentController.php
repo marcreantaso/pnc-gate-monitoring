@@ -202,6 +202,7 @@ class EnrollmentController extends Controller
 
         if ($request->hasFile('frame')) {
             // Primary path: frame → vision service (server-to-server) → embedding.
+            $pose = (string) $request->input('pose', 'front');
             $frameBytes = (string) file_get_contents($request->file('frame')->getRealPath());
             // Signature decides, not the uploaded filename: HEIF content
             // renamed to .jpg is rejected here with a readable reason.
@@ -210,7 +211,7 @@ class EnrollmentController extends Controller
                 throw ValidationException::withMessages(['frame' => 'Enrollment image rejected: '.$rejection.'.']);
             }
             try {
-                $embedded = $vision->embedJpeg($frameBytes);
+                $embedded = $vision->embedJpeg($frameBytes, $pose);
             } catch (\RuntimeException $e) {
                 throw ValidationException::withMessages(['frame' => $e->getMessage()]);
             }
@@ -223,17 +224,26 @@ class EnrollmentController extends Controller
 
             $model = (string) config('gate.face.model');
             $existing = $profile->embedding;
-            if ($count > 0 && $profile->model === $model && is_array($existing) && count($existing) === count($incoming)) {
-                $averaged = [];
-                foreach ($incoming as $i => $value) {
-                    $averaged[$i] = (((float) $existing[$i] * $count) + $value) / ($count + 1);
+            // Profile (left/right) samples are captured and validated but do
+            // not shift the averaged embedding: SFace is trained on frontal
+            // faces, so mixing them in can degrade recognition.
+            if ($pose === 'front') {
+                if ($count > 0 && $profile->model === $model && is_array($existing) && count($existing) === count($incoming)) {
+                    $averaged = [];
+                    foreach ($incoming as $i => $value) {
+                        $averaged[$i] = (((float) $existing[$i] * $count) + $value) / ($count + 1);
+                    }
+                    $profile->embedding = self::renormalize($averaged);
+                } else {
+                    $profile->embedding = self::renormalize($incoming);
                 }
-                $profile->embedding = self::renormalize($averaged);
-            } else {
+                $profile->model = $model;
+                $profile->model_version = (string) config('gate.face.model_version');
+            } elseif (!is_array($existing) || $existing === []) {
                 $profile->embedding = self::renormalize($incoming);
+                $profile->model = $model;
+                $profile->model_version = (string) config('gate.face.model_version');
             }
-            $profile->model = $model;
-            $profile->model_version = (string) config('gate.face.model_version');
         } else {
             // Legacy embedding path (not used by the enrollment UI anymore).
             if ($profile->model === config('gate.face.model')) {

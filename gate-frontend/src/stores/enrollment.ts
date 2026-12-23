@@ -105,11 +105,11 @@ export const useEnrollmentStore = defineStore('enrollment', () => {
     }
   }
 
-  async function enrollFace(userId: number, consented: boolean, frame: Blob) {
+  async function enrollFace(userId: number, consented: boolean, frame: Blob, pose: 'front' | 'left' | 'right' = 'front') {
     busy.value = true;
     error.value = '';
     try {
-      const updated = await gateApi.enrollFace(userId, consented, frame);
+      const updated = await gateApi.enrollFace(userId, consented, frame, pose);
       users.value = users.value.map((u) => (u.id === userId ? updated : u));
     } catch (err) {
       error.value = extractApiError(err, 'Unable to save face profile.');

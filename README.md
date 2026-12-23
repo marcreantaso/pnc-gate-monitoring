@@ -28,7 +28,7 @@ Frontend, from `gate-frontend/` (backend must be serving first):
 ```bash
 printf 'VITE_API_BASE_URL=http://localhost:8000\n' > .env
 npm install
-npm run dev            # http://localhost:5173
+npm run dev            # https://localhost:5173 (see gate-frontend/README.md for phone access)
 ```
 
 Single process (built app served by Laravel at http://localhost:8000):

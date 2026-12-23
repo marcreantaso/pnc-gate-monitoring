@@ -14,11 +14,16 @@ use RuntimeException;
 class VisionClientService
 {
     /**
+     * @param  string  $pose  front|left|right - profile poses relax the
+     *                        frontal gate on the vision service
      * @return array{ok: bool, embedding: ?array, quality: array, reason: ?string}
      */
-    public function embedJpeg(string $jpeg): array
+    public function embedJpeg(string $jpeg, string $pose = 'front'): array
     {
         $url = rtrim((string) config('gate.vision.service_url'), '/').'/embed';
+        if (in_array($pose, ['left', 'right'], true)) {
+            $url .= '?pose='.$pose;
+        }
 
         try {
             $response = Http::timeout(10)
